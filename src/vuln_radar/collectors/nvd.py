@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -245,6 +246,45 @@ def parse(payload: dict[str, Any]) -> list[VulnRecord]:
     return records
 
 
+def _resolve_api_key(api_key: str | None) -> tuple[dict[str, str] | None, float, bool]:
+    key = os.environ.get("NVD_API_KEY") if api_key is None else api_key
+    headers = {"apiKey": key} if key else None
+    delay = KEYED_DELAY if key else PUBLIC_DELAY
+    return headers, delay, bool(key)
+
+
+def _fetch_nvd(
+    session: HttpSession,
+    params: dict[str, Any],
+    *,
+    headers: dict[str, str] | None,
+    delay: float,
+    has_key: bool,
+    sleep: Sleep,
+) -> Any:
+    def retry_sleep(seconds: float) -> None:
+        sleep(max(delay, seconds))
+
+    try:
+        return get_json(
+            session,
+            NVD_URL,
+            params=params,
+            headers=headers,
+            retry_statuses=RETRY_STATUSES | {403},
+            sleep=retry_sleep,
+        )
+    except CollectorError as exc:
+        if not has_key or exc.__cause__ is None:
+            raise
+        # Request failures may carry a PreparedRequest with the API header.
+        message = str(exc).partition(" failed:")[0]
+        if message == f"GET {NVD_URL}":
+            message += " failed"
+        safe_error = CollectorError(message)
+    raise safe_error
+
+
 def collect(
     *,
     hours: int = 24,
@@ -278,34 +318,19 @@ def collect(
         "lastModEndDate": end.isoformat(timespec="milliseconds"),
         "resultsPerPage": results_per_page,
     }
-    key = os.environ.get("NVD_API_KEY") if api_key is None else api_key
-    headers = {"apiKey": key} if key else None
-    delay = KEYED_DELAY if key else PUBLIC_DELAY
-
-    def retry_sleep(seconds: float) -> None:
-        sleep(max(delay, seconds))
+    headers, delay, has_key = _resolve_api_key(api_key)
 
     records: dict[str, VulnRecord] = {}
     start_index = 0
     while True:
-        try:
-            payload = get_json(
-                session, NVD_URL,
-                params={**params, "startIndex": start_index},
-                headers=headers, retry_statuses=RETRY_STATUSES | {403}, sleep=retry_sleep,
-            )
-        except CollectorError as exc:
-            if not key or exc.__cause__ is None:
-                raise
-            # Request failures may carry a PreparedRequest with the API header.
-            message = str(exc).partition(" failed:")[0]
-            if message == f"GET {NVD_URL}":
-                message += " failed"
-            safe_error = CollectorError(message)
-        else:
-            safe_error = None
-        if safe_error is not None:
-            raise safe_error
+        payload = _fetch_nvd(
+            session,
+            {**params, "startIndex": start_index},
+            headers=headers,
+            delay=delay,
+            has_key=has_key,
+            sleep=sleep,
+        )
 
         page_records = parse(payload)
         if not payload["vulnerabilities"]:
@@ -322,3 +347,78 @@ def collect(
             break
         sleep(delay)
     return list(records.values())
+
+
+def collect_cve(
+    cve_id: str,
+    *,
+    api_key: str | None = None,
+    session: HttpSession | None = None,
+    sleep: Sleep = time.sleep,
+) -> VulnRecord | None:
+    """Fetch a single CVE by ID from the NVD API."""
+    normalized = normalize_cve_id(cve_id)
+    if session is None:
+        with new_session() as owned_session:
+            return collect_cve(
+                normalized, api_key=api_key, session=owned_session, sleep=sleep,
+            )
+
+    headers, delay, has_key = _resolve_api_key(api_key)
+    payload = _fetch_nvd(
+        session,
+        {"cveId": normalized},
+        headers=headers,
+        delay=delay,
+        has_key=has_key,
+        sleep=sleep,
+    )
+    records = parse(payload)
+    if payload["totalResults"] == 0 or not records:
+        return None
+    return records[0]
+
+
+def collect_cves(
+    cve_ids: Iterable[str],
+    *,
+    api_key: str | None = None,
+    session: HttpSession | None = None,
+    sleep: Sleep = time.sleep,
+) -> list[VulnRecord]:
+    """Fetch multiple CVEs by ID, preserving input order for found records."""
+    unique_ids: dict[str, None] = {}
+    for index, cve_id in enumerate(cve_ids):
+        try:
+            unique_ids[normalize_cve_id(cve_id)] = None
+        except ValueError:
+            logger.warning("Skipping invalid CVE ID at index %d", index)
+    if not unique_ids:
+        return []
+
+    if session is None:
+        with new_session() as owned_session:
+            return _collect_cve_list(
+                list(unique_ids), api_key=api_key, session=owned_session, sleep=sleep,
+            )
+    return _collect_cve_list(
+        list(unique_ids), api_key=api_key, session=session, sleep=sleep,
+    )
+
+
+def _collect_cve_list(
+    cve_ids: list[str],
+    *,
+    api_key: str | None,
+    session: HttpSession,
+    sleep: Sleep,
+) -> list[VulnRecord]:
+    _, delay, _ = _resolve_api_key(api_key)
+    records: list[VulnRecord] = []
+    for index, cve_id in enumerate(cve_ids):
+        if index > 0:
+            sleep(delay)
+        record = collect_cve(cve_id, api_key=api_key, session=session, sleep=sleep)
+        if record is not None:
+            records.append(record)
+    return records

@@ -292,3 +292,232 @@ def test_invalid_page_raises_collector_error(payload, field, fake_session):
         nvd.parse(payload)
     with pytest.raises(CollectorError, match=field):
         nvd.collect(session=fake_session(payload))
+    with pytest.raises(CollectorError, match=field):
+        nvd.collect_cve("CVE-2026-8376", session=fake_session(payload))
+
+
+@pytest.mark.parametrize("key_source", ["none", "environment", "argument"])
+def test_collect_cve_parses_single_record_and_headers(
+    load_fixture, fake_session, sleep_recorder, monkeypatch, key_source
+):
+    payload = load_fixture("nvd_cve_single.json")
+    key = None if key_source == "none" else "test-api-secret"
+    options = {}
+    if key_source != "none":
+        monkeypatch.setenv("NVD_API_KEY", key if key_source == "environment" else "ignored")
+    if key_source == "argument":
+        options["api_key"] = key
+
+    session = fake_session(payload)
+    record = nvd.collect_cve(" cve-2026-8376 ", session=session, sleep=sleep_recorder, **options)
+
+    assert record is not None
+    assert record.cve_id == "CVE-2026-8376"
+    assert (record.vendor, record.product) == ("perl", "perl")
+    assert len(record.cpe_matches) == 4
+    assert record.cpe_matches[0].version_end_including == "5.40.4"
+    assert any(not match.vulnerable for match in record.cpe_matches)
+    assert len(record.affected) == 2
+    assert record.affected[0].package_name == "perl"
+    assert record.affected[0].versions == [
+        AffectedVersion("0", "affected", less_than="5.40.5-RC1", version_type="custom"),
+        AffectedVersion("5.41.0", "affected", less_than="5.42.3-RC1", version_type="custom"),
+    ]
+    assert record.affected[1].vendor == "Siemens"
+    assert sleep_recorder.calls == []
+    assert session.calls == [
+        {
+            "url": nvd.NVD_URL,
+            "params": {"cveId": "CVE-2026-8376"},
+            "headers": {"apiKey": key} if key else {},
+            "timeout": 30.0,
+        }
+    ]
+
+
+def test_collect_cve_returns_none_when_missing_or_rejected(load_fixture, fake_session, sleep_recorder):
+    payload = load_fixture("nvd_cve_single.json")
+    rejected_cve = {**payload["vulnerabilities"][0]["cve"], "vulnStatus": "Rejected"}
+    session = fake_session(
+        {"totalResults": 0, "vulnerabilities": []},
+        {"totalResults": 1, "vulnerabilities": [{"cve": rejected_cve}]},
+    )
+
+    assert nvd.collect_cve("CVE-2026-99999", session=session, sleep=sleep_recorder) is None
+    assert nvd.collect_cve("CVE-2026-8376", session=session, sleep=sleep_recorder) is None
+    assert len(session.calls) == 2
+
+
+@pytest.mark.parametrize("bad_id", ["", "CVE-2026", "2026-8376", "not-a-cve"])
+def test_collect_cve_rejects_invalid_id(bad_id, fake_session):
+    session = fake_session()
+    with pytest.raises(ValueError, match="invalid CVE id"):
+        nvd.collect_cve(bad_id, session=session)
+    assert session.calls == []
+
+
+@pytest.mark.parametrize(
+    ("status_code", "retry_after", "api_key", "expected_sleep"),
+    [
+        (403, "1", None, 6.0),
+        (429, "10", None, 10.0),
+        (403, "0.1", "test-api-secret", 0.6),
+        (429, "3", "test-api-secret", 3.0),
+    ],
+)
+def test_collect_cve_retries_403_and_429(
+    load_fixture, fake_session, fake_response, sleep_recorder,
+    status_code, retry_after, api_key, expected_sleep,
+):
+    payload = load_fixture("nvd_cve_single.json")
+    session = fake_session(
+        fake_response(status_code=status_code, headers={"Retry-After": retry_after}),
+        payload,
+    )
+
+    record = nvd.collect_cve(
+        "CVE-2026-8376", api_key=api_key, session=session, sleep=sleep_recorder
+    )
+
+    assert record is not None
+    assert record.cve_id == "CVE-2026-8376"
+    assert sleep_recorder.calls == [expected_sleep]
+    assert len(session.calls) == 2
+
+
+def test_collect_cve_hides_key_in_request_failure(fake_session, sleep_recorder, caplog):
+    key = "test-api-secret"
+    request = requests.Request("GET", nvd.NVD_URL, headers={"apiKey": key}).prepare()
+    session = fake_session(*[requests.ConnectionError(key, request=request) for _ in range(4)])
+
+    with pytest.raises(CollectorError) as error:
+        nvd.collect_cve("CVE-2026-8376", api_key=key, session=session, sleep=sleep_recorder)
+
+    assert key not in repr(error.value)
+    assert key not in "".join(traceback.format_exception(error.value))
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+    assert key not in caplog.text
+
+
+def _single_cve_response(base_payload, cve_id, *, status="Analyzed"):
+    cve = {**base_payload["vulnerabilities"][0]["cve"], "id": cve_id, "vulnStatus": status}
+    return {**base_payload, "vulnerabilities": [{"cve": cve}]}
+
+
+@pytest.mark.parametrize("key_source", ["none", "environment", "argument"])
+def test_collect_cves_deduplicates_skips_invalid_and_sleeps_between_requests(
+    load_fixture, fake_session, sleep_recorder, monkeypatch, caplog, key_source
+):
+    base = load_fixture("nvd_cve_single.json")
+    key = None if key_source == "none" else "test-api-secret"
+    options = {}
+    if key_source != "none":
+        monkeypatch.setenv("NVD_API_KEY", key if key_source == "environment" else "ignored")
+    if key_source == "argument":
+        options["api_key"] = key
+    expected_delay = 0.6 if key else 6.0
+    responses = [
+        _single_cve_response(base, "CVE-2026-0001"),
+        {"totalResults": 0, "vulnerabilities": []},
+        _single_cve_response(base, "CVE-2026-0003"),
+    ]
+
+    def first_call(url, params, headers):
+        assert sleep_recorder.calls == []
+        return responses[0]
+
+    session = fake_session(first_call, responses[1], responses[2])
+    inputs = [
+        " cve-2026-0001 ",
+        "bad-id",
+        "CVE-2026-0002",
+        "CVE-2026-0001",
+        "CVE-2026-0003",
+    ]
+    with caplog.at_level(logging.WARNING, logger=nvd.__name__):
+        records = nvd.collect_cves(
+            inputs, session=session, sleep=sleep_recorder, **options
+        )
+
+    assert [r.cve_id for r in records] == ["CVE-2026-0001", "CVE-2026-0003"]
+    assert [call["params"] for call in session.calls] == [
+        {"cveId": "CVE-2026-0001"},
+        {"cveId": "CVE-2026-0002"},
+        {"cveId": "CVE-2026-0003"},
+    ]
+    assert all(call["headers"] == ({"apiKey": key} if key else {}) for call in session.calls)
+    assert sleep_recorder.calls == [expected_delay, expected_delay]
+    assert "Skipping invalid CVE ID" in caplog.text
+
+
+def test_collect_cves_empty_or_all_invalid_does_not_request(fake_session, sleep_recorder, caplog):
+    session = fake_session()
+    with caplog.at_level(logging.WARNING, logger=nvd.__name__):
+        assert nvd.collect_cves([], session=session, sleep=sleep_recorder) == []
+        assert nvd.collect_cves(["bad", "123"], session=session, sleep=sleep_recorder) == []
+    assert session.calls == []
+    assert sleep_recorder.calls == []
+    assert caplog.text.count("Skipping invalid CVE ID") == 2
+
+
+def test_collect_cves_reuses_one_owned_session(load_fixture, fake_session, sleep_recorder, monkeypatch):
+    base = load_fixture("nvd_cve_single.json")
+    created = []
+
+    class OwnedFakeSession:
+        def __init__(self) -> None:
+            self.inner = fake_session(
+                _single_cve_response(base, "CVE-2026-0001"),
+                _single_cve_response(base, "CVE-2026-0002"),
+            )
+            self.closed = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.closed = True
+
+        def get(self, url, *, params=None, headers=None, timeout=None, **kwargs):
+            return self.inner.get(url, params=params, headers=headers, timeout=timeout, **kwargs)
+
+    def make_session():
+        s = OwnedFakeSession()
+        created.append(s)
+        return s
+
+    monkeypatch.setattr(nvd, "new_session", make_session)
+    records = nvd.collect_cves(["CVE-2026-0001", "CVE-2026-0002"], sleep=sleep_recorder)
+
+    assert len(created) == 1
+    assert created[0].closed is True
+    assert len(created[0].inner.calls) == 2
+    assert [r.cve_id for r in records] == ["CVE-2026-0001", "CVE-2026-0002"]
+
+
+def test_collect_cves_propagates_collector_error_and_hides_key(
+    load_fixture, fake_session, sleep_recorder, caplog
+):
+    base = load_fixture("nvd_cve_single.json")
+    key = "test-api-secret"
+    request = requests.Request("GET", nvd.NVD_URL, headers={"apiKey": key}).prepare()
+    session = fake_session(
+        _single_cve_response(base, "CVE-2026-0001"),
+        *[requests.ConnectionError(key, request=request) for _ in range(4)],
+    )
+
+    with pytest.raises(CollectorError) as error:
+        nvd.collect_cves(
+            ["CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003"],
+            api_key=key,
+            session=session,
+            sleep=sleep_recorder,
+        )
+
+    assert len(session.calls) == 5
+    assert key not in repr(error.value)
+    assert key not in "".join(traceback.format_exception(error.value))
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+    assert key not in caplog.text
