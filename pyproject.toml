@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+# 패키지를 설치하지 않고 각 워크트리의 src를 직접 import 한다.
+# (.venv를 여러 워크트리가 같이 써도 자기 워크트리 코드를 테스트하게 하려는 것)
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
