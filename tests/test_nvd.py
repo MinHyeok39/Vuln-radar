@@ -125,7 +125,7 @@ def test_parse_escaped_cpe_and_skip_malformed(pages, caplog):
         "vulnerable": True,
     }
     cve = {**raw, "configurations": [{"nodes": [{"cpeMatch": [match]}]}]}
-    record, = nvd.parse({"vulnerabilities": [{"cve": {"id": "bad"}}, {"cve": cve}]})
+    record, = nvd.parse({"totalResults": 2, "vulnerabilities": [{"cve": {"id": "bad"}}, {"cve": cve}]})
     result, = record.cpe_matches
     assert "Skipping malformed" in caplog.text
     assert (record.vendor, record.product, result.version) == (r"ven\dor", "prod:uct", "*")
@@ -150,13 +150,80 @@ def test_parse_cvss_priority_and_missing_fields(pages):
             {"type": "Secondary", "cvssData": {"baseScore": 1}}, metric
         ]
         cve = {**raw, "metrics": metrics}
-        record, = nvd.parse({"vulnerabilities": [{"cve": cve}]})
+        record, = nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": cve}]})
         assert record.cvss_version == version
         assert record.cvss_score == 5
         assert record.cvss_vector == "primary"
         assert record.cvss_severity == ("MEDIUM" if key == "V2" else "HIGH")
 
     cve = {**raw, "metrics": {}, "affected": []}
-    record, = nvd.parse({"vulnerabilities": [{"cve": cve}]})
+    record, = nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": cve}]})
     assert record.vendor is record.product is None
     assert record.cvss_version is record.cvss_score is record.cvss_vector is record.cvss_severity is None
+
+
+@pytest.mark.parametrize("configurations", [[{}], [{"nodes": [{}]}]])
+def test_parse_preserves_cve_with_empty_configuration(pages, configurations, caplog):
+    page = pages[0]
+    original, _ = nvd.parse(page)
+    raw = {**original.raw, "configurations": configurations}
+    page["vulnerabilities"][0]["cve"] = raw
+
+    record, _ = nvd.parse(page)
+
+    assert record.to_dict() == {**original.to_dict(), "raw": raw}
+    assert record.raw is raw
+    assert not caplog.records
+
+
+def test_parse_skips_only_malformed_cpe_matches(pages, caplog):
+    page = pages[0]
+    _, original = nvd.parse(page)
+    raw = original.raw
+    matches = raw["configurations"][0]["nodes"][0]["cpeMatch"]
+    matches[:0] = [
+        {"criteria": "invalid", "vulnerable": True},
+        {"vulnerable": True},
+        {"criteria": matches[0]["criteria"]},
+    ]
+
+    _, record = nvd.parse(page)
+
+    assert record.to_dict() == original.to_dict()
+    assert record.raw is raw
+    assert [entry.getMessage() for entry in caplog.records] == [
+        f"Skipping malformed NVD CPE match for {record.cve_id}"
+    ] * 3
+
+
+def test_parse_preserves_valid_optional_data_alongside_malformed_entries(pages):
+    page = pages[0]
+    original, _ = nvd.parse(page)
+    raw = {
+        **original.raw,
+        "descriptions": [None, {"lang": "en"}, *original.raw["descriptions"]],
+        "references": [{}, *original.raw["references"]],
+        "weaknesses": [{"description": [{"value": None}]}, *original.raw["weaknesses"]],
+    }
+    page["vulnerabilities"][0]["cve"] = raw
+
+    record, _ = nvd.parse(page)
+
+    assert record.to_dict() == {**original.to_dict(), "raw": raw}
+
+
+@pytest.mark.parametrize(
+    ("payload", "field"),
+    [
+        ([], "vulnerabilities"),
+        ({"totalResults": 1}, "vulnerabilities"),
+        ({"vulnerabilities": {}, "totalResults": 1}, "vulnerabilities"),
+        ({"vulnerabilities": []}, "totalResults"),
+        ({"vulnerabilities": [], "totalResults": "1"}, "totalResults"),
+    ],
+)
+def test_invalid_page_raises_collector_error(payload, field, fake_session):
+    with pytest.raises(CollectorError, match=field):
+        nvd.parse(payload)
+    with pytest.raises(CollectorError, match=field):
+        nvd.collect(session=fake_session(payload))
