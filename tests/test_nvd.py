@@ -7,6 +7,7 @@ import requests
 
 from vuln_radar.collectors import nvd
 from vuln_radar.collectors._common import CollectorError
+from vuln_radar.models import AffectedProduct, AffectedVersion
 
 
 @pytest.fixture
@@ -114,6 +115,70 @@ def test_parse_live_records_and_skip_rejected(pages, caplog):
     assert kev.kev_date_added == date(2026, 12, 9)
     assert kev.kev_due_date == date(2026, 12, 12)
     assert kev.title == kev.raw["cisaVulnerabilityName"]
+
+
+def test_parse_affected_from_existing_pages(pages):
+    zimbra, perl = nvd.parse(pages[0])
+    second_page_record, = nvd.parse(pages[1])
+
+    zimbra_product, = zimbra.affected
+    assert zimbra_product.source == "cve@rapid7.com"
+    assert zimbra_product.versions == [
+        AffectedVersion("10.1.16", "affected", less_than_or_equal="10.1.21", version_type="semver")
+    ]
+    perl_package = perl.affected[0]
+    assert (perl_package.package_name, perl_package.purl) == ("perl", "pkg:cpan/perl")
+    assert perl_package.default_status == "unaffected"
+    assert perl_package.versions[0] == AffectedVersion(
+        "0", "affected", less_than="5.40.5-RC1", version_type="custom"
+    )
+    siemens_product = next(
+        product for product in second_page_record.affected if product.vendor == "Siemens"
+    )
+    assert siemens_product.versions == [
+        AffectedVersion("V3.1.6", "affected", less_than="*", version_type="custom")
+    ]
+
+
+def test_parse_affected_ranges_and_malformed_entries(load_fixture, caplog):
+    page = load_fixture("nvd_affected.json")
+    record, missing, malformed = nvd.parse(page)
+
+    assert record.raw is page["vulnerabilities"][0]["cve"]
+    assert (record.vendor, record.product) == ("Linux", "Linux")
+    assert record.affected == [
+        AffectedProduct(
+            source="packages@example.org",
+            package_name="Example-Package",
+            purl="pkg:pypi/example-package",
+            versions=[
+                AffectedVersion("2.0", "unknown"),
+                AffectedVersion("3.0", "affected", less_than="*", version_type="custom"),
+            ],
+        ),
+        AffectedProduct(
+            source="kernel@example.org",
+            vendor="Linux",
+            product="Linux",
+            default_status="affected",
+            versions=[
+                AffectedVersion("0", "unaffected", less_than="4.5", version_type="semver"),
+                AffectedVersion(
+                    "6.1.176", "unaffected", less_than_or_equal="6.1.*", version_type="semver"
+                ),
+                AffectedVersion(
+                    "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+                    "affected",
+                    less_than="08264d5bba0bdd3a79bc2984fee09286aba0c4eb",
+                    version_type="git",
+                ),
+            ],
+        ),
+    ]
+    assert missing.affected == malformed.affected == []
+    assert [(entry.levelno, entry.getMessage()) for entry in caplog.records] == [
+        (logging.WARNING, f"Skipping malformed NVD affected version for {record.cve_id}")
+    ] * 3
 
 
 def test_parse_escaped_cpe_and_skip_malformed(pages, caplog):
