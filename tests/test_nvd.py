@@ -1,0 +1,162 @@
+from datetime import UTC, date, datetime, timedelta, timezone
+import logging
+import traceback
+
+import pytest
+import requests
+
+from vuln_radar.collectors import nvd
+from vuln_radar.collectors._common import CollectorError
+
+
+@pytest.fixture
+def pages(load_fixture):
+    return [load_fixture(f"nvd_page_{number}.json") for number in (1, 2)]
+
+
+@pytest.mark.parametrize("key_source", ["none", "environment", "argument"])
+def test_collect_pages(pages, fake_session, sleep_recorder, monkeypatch, key_source):
+    key = None if key_source == "none" else "test-api-secret"
+    options = {}
+    if key_source != "none":
+        monkeypatch.setenv("NVD_API_KEY", key if key_source == "environment" else "ignored")
+    if key_source == "argument":
+        options["api_key"] = key
+
+    def first_page(url, params, headers):
+        assert sleep_recorder.calls == []
+        return pages[0]
+
+    session = fake_session(first_page, pages[1])
+    now = datetime(2026, 12, 11, 12, tzinfo=timezone(timedelta(hours=9)))
+    records = nvd.collect(
+        hours=25, now=now, results_per_page=2, session=session, sleep=sleep_recorder, **options
+    )
+    assert len(records) == 3
+    assert len(session.calls) == 2
+    assert sleep_recorder.calls == [0.6 if key else 6.0]
+    for index, call in enumerate(session.calls):
+        assert call["url"] == nvd.NVD_URL
+        assert call["headers"] == ({"apiKey": key} if key else {})
+        assert call["params"] == {
+            "lastModStartDate": "2026-12-10T02:00:00.000+00:00",
+            "lastModEndDate": "2026-12-11T03:00:00.000+00:00",
+            "resultsPerPage": 2,
+            "startIndex": index * 2,
+        }
+
+
+def test_collect_retries_403_and_stops_on_empty_page(fake_session, fake_response, sleep_recorder):
+    session = fake_session(
+        fake_response(status_code=403, headers={"Retry-After": "1"}),
+        {"totalResults": 2001, "vulnerabilities": []},
+    )
+    assert nvd.collect(session=session, sleep=sleep_recorder) == []
+    assert [call["params"]["startIndex"] for call in session.calls] == [0, 0]
+    assert sleep_recorder.calls == [6.0]
+
+
+def test_collect_hides_key_in_request_failure(fake_session, sleep_recorder, caplog):
+    key = "test-api-secret"
+    request = requests.Request("GET", nvd.NVD_URL, headers={"apiKey": key}).prepare()
+    session = fake_session(*[requests.ConnectionError(key, request=request) for _ in range(4)])
+    with pytest.raises(CollectorError) as error:
+        nvd.collect(api_key=key, session=session, sleep=sleep_recorder)
+    assert key not in repr(error.value)
+    assert key not in "".join(traceback.format_exception(error.value))
+    assert error.value.__cause__ is None
+    assert error.value.__context__ is None
+    assert key not in caplog.text
+
+
+def test_collect_rejects_window_over_120_days(fake_session):
+    with pytest.raises(ValueError, match="120 days"):
+        nvd.collect(hours=2881, session=fake_session())
+
+
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_collect_keeps_latest_duplicate(pages, fake_session, sleep_recorder, newest_first):
+    older = pages[0]["vulnerabilities"][0]["cve"]
+    newer = {**older, "lastModified": "2026-12-11T03:00:00.000"}
+    first, second = (newer, older) if newest_first else (older, newer)
+    session = fake_session(
+        *({"totalResults": 2, "vulnerabilities": [{"cve": cve}]} for cve in (first, second))
+    )
+    result = nvd.collect(results_per_page=1, session=session, sleep=sleep_recorder)
+    assert len(result) == 1
+    assert result[0].last_modified == datetime(2026, 12, 11, 3, tzinfo=UTC)
+
+
+def test_parse_live_records_and_skip_rejected(pages, caplog):
+    first, second = pages
+    with caplog.at_level(logging.DEBUG, logger=nvd.__name__):
+        cpe_free, with_cpe = nvd.parse(first)
+        kev, = nvd.parse(second)
+    assert "Skipping rejected" in caplog.text
+    raw = first["vulnerabilities"][0]["cve"]
+    assert cpe_free.raw is raw
+    assert cpe_free.source == nvd.SOURCE
+    assert cpe_free.cpe_matches == []
+    assert (cpe_free.vendor, cpe_free.product) == ("Zimbra", "Zimbra Collaboration Suite (ZCS)")
+    assert cpe_free.description == next(d["value"] for d in raw["descriptions"] if d["lang"] == "en")
+    assert cpe_free.assigner == raw["sourceIdentifier"]
+    assert cpe_free.references[0].url == raw["references"][0]["url"]
+    assert cpe_free.published.tzinfo is UTC
+    assert cpe_free.vuln_status == raw["vulnStatus"]
+    assert cpe_free.cvss_score == 9.8
+    assert (with_cpe.vendor, with_cpe.product) == ("perl", "perl")
+    assert with_cpe.cpe_matches[0].version is None
+    assert with_cpe.cpe_matches[0].version_end_including == "5.40.4"
+    assert with_cpe.cpe_matches[1].version_start_including == "5.41.0"
+    assert with_cpe.cpe_matches[2].version_end_excluding == "5.43.10"
+    assert any(not match.vulnerable for match in with_cpe.cpe_matches)
+    assert kev.in_kev
+    assert kev.kev_date_added == date(2026, 12, 9)
+    assert kev.kev_due_date == date(2026, 12, 12)
+    assert kev.title == kev.raw["cisaVulnerabilityName"]
+
+
+def test_parse_escaped_cpe_and_skip_malformed(pages, caplog):
+    raw = pages[0]["vulnerabilities"][0]["cve"]
+    match = {
+        "criteria": r"cpe:2.3:a:ven\\dor:prod\:uct:\*:*:*:*:*:*:*:*",
+        "versionStartExcluding": "1.0",
+        "matchCriteriaId": "match-id",
+        "vulnerable": True,
+    }
+    cve = {**raw, "configurations": [{"nodes": [{"cpeMatch": [match]}]}]}
+    record, = nvd.parse({"vulnerabilities": [{"cve": {"id": "bad"}}, {"cve": cve}]})
+    result, = record.cpe_matches
+    assert "Skipping malformed" in caplog.text
+    assert (record.vendor, record.product, result.version) == (r"ven\dor", "prod:uct", "*")
+    assert result.criteria == match["criteria"]
+    assert result.version_start_excluding == "1.0"
+    assert result.match_criteria_id == "match-id"
+
+
+def test_parse_cvss_priority_and_missing_fields(pages):
+    raw = pages[0]["vulnerabilities"][0]["cve"]
+    versions = {"V2": "2.0", "V40": "4.0", "V30": "3.0", "V31": "3.1"}
+    metrics = {}
+    for key, version in versions.items():
+        metric = {
+            "type": "Primary",
+            "baseSeverity": "medium",
+            "cvssData": {"version": version, "baseScore": 5, "vectorString": "primary"},
+        }
+        if key != "V2":
+            metric["cvssData"]["baseSeverity"] = "high"
+        metrics[f"cvssMetric{key}"] = [
+            {"type": "Secondary", "cvssData": {"baseScore": 1}}, metric
+        ]
+        cve = {**raw, "metrics": metrics}
+        record, = nvd.parse({"vulnerabilities": [{"cve": cve}]})
+        assert record.cvss_version == version
+        assert record.cvss_score == 5
+        assert record.cvss_vector == "primary"
+        assert record.cvss_severity == ("MEDIUM" if key == "V2" else "HIGH")
+
+    cve = {**raw, "metrics": {}, "affected": []}
+    record, = nvd.parse({"vulnerabilities": [{"cve": cve}]})
+    assert record.vendor is record.product is None
+    assert record.cvss_version is record.cvss_score is record.cvss_vector is record.cvss_severity is None
