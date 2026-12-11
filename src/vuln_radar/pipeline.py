@@ -1,0 +1,262 @@
+"""실행 진입점: 수집 → KEV 이름 일치 건 NVD 재조회 → 매칭 → 우선순위 → 중복 기록 비교 → 알림 → 기록 저장.
+
+사용법(저장소 루트에서):
+    python -m vuln_radar --state <state.json 경로> [--dry-run] [--hours 12]
+
+- 첫 실행(기록 파일 없음)에는 알림 대신 현재 매칭 전체를 기준선으로 기록하고 요약 한 건만 보낸다.
+- --dry-run이면 알림을 보내지 않고 기록도 쓰지 않는다. 보낼 메시지만 출력한다.
+- 비밀값은 환경변수로만 읽는다: SLACK_WEBHOOK_URL(알림), NVD_API_KEY(있으면 NVD에 사용). 값은 출력하지 않는다.
+- 수집·전송·기록 중 하나라도 실패하면 종료 코드 1. 전송이 중간에 실패하면 보낸 것까지만 기록한다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+from collections import Counter
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+
+from . import scorer
+from .collectors import epss, kev, nvd
+from .collectors._common import CollectorError
+from .matcher import load_assets, match
+from .models import (
+    BASIS_NAME_ONLY,
+    MATCH_CONFIRMED,
+    MATCH_LABELS,
+    PRIORITY_LABELS,
+    PRIORITY_ORDER,
+    SOURCE_KEV,
+    SOURCE_NVD,
+    Alert,
+    BaselineNotice,
+    MatchResult,
+    PriorityResult,
+    VulnRecord,
+)
+from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
+from .policy import CHANNEL_SLACK, load_policy
+from .state import StateError, apply, load_state, plan, save_state
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_HOURS = 12
+SUMMARY_MAX_CHARS = 400
+
+logger = logging.getLogger(__name__)
+Output = Callable[[str], None]
+
+
+def _summary(records: list[VulnRecord]) -> str | None:
+    """알림에 붙일 한 줄 설명. KEV 취약점 이름을 먼저, 없으면 NVD 영어 설명을 쓴다."""
+    for source, attr in ((SOURCE_KEV, "title"), (SOURCE_NVD, "description"), (SOURCE_KEV, "description")):
+        for record in records:
+            text = getattr(record, attr)
+            if record.source == source and text:
+                text = " ".join(text.split())
+                return text if len(text) <= SUMMARY_MAX_CHARS else text[: SUMMARY_MAX_CHARS - 1] + "…"
+    return None
+
+
+def render_text(payload: dict) -> str:
+    """dry-run 출력용: 슬랙 Block Kit payload를 사람이 읽을 평문으로 펼친다(이스케이프된 그대로)."""
+    lines: list[str] = []
+    for block in payload.get("blocks", []):
+        kind = block.get("type")
+        if kind == "header":
+            lines.append(f"# {block['text']['text']}")
+        elif kind == "section" and "fields" in block:
+            lines.extend("  " + field["text"].replace("\n", " ") for field in block["fields"])
+        elif kind == "section":
+            lines.append(block["text"]["text"])
+        elif kind == "actions":
+            lines.extend(f"  [버튼] {el['text']['text']} -> {el.get('url', '')}" for el in block["elements"])
+        elif kind == "divider":
+            lines.append("  ────────")
+    return "\n".join(lines) if lines else payload.get("text", "")
+
+
+def _alert_sort_key(alert: Alert) -> tuple:
+    p = alert.priority
+    return (
+        PRIORITY_ORDER.index(p.priority),
+        0 if alert.match.status == MATCH_CONFIRMED else 1,
+        -(p.epss_score or 0.0),
+        -(p.cvss_score or 0.0),
+        alert.match.cve_id,
+        alert.asset.id,
+    )
+
+
+def _preview_notifier(channel: str) -> Notifier:
+    """웹훅 URL 없이 메시지 렌더링만 하는 알림기(--dry-run용)."""
+    if channel == CHANNEL_SLACK:
+        return SlackNotifier(None)
+    raise ValueError(f"unsupported notify channel: {channel!r}")
+
+
+def _requery_targets(
+    matches: list[MatchResult], nvd_cves: set[str], recorded: set[tuple[str, str]]
+) -> list[str]:
+    """KEV 이름으로만 매칭됐고(이번 NVD 수정분에 없는 CVE) 아직 기록에 없는 쌍의 CVE."""
+    return sorted({
+        m.cve_id for m in matches
+        if m.basis == BASIS_NAME_ONLY and m.cve_id not in nvd_cves and (m.cve_id, m.asset_id) not in recorded
+    })
+
+
+def run(
+    *,
+    state_path: Path,
+    dry_run: bool = False,
+    hours: int = DEFAULT_HOURS,
+    root: Path = ROOT,
+    now: datetime | None = None,
+    environ: Mapping[str, str] | None = None,
+    out: Output = print,
+    preview_limit: int = 2,
+) -> int:
+    now = now or datetime.now(UTC)
+    environ = os.environ if environ is None else environ
+
+    assets = load_assets(root / "assets.yaml")
+    assets_by_id = {asset.id: asset for asset in assets}
+    scoring = scorer.load_config(root / "config.yaml")
+    policy = load_policy(root / "config.yaml")
+    try:
+        state = load_state(state_path)
+    except StateError as exc:
+        out(f"기록 파일을 읽을 수 없음: {exc}")
+        return 1
+    notifier = _preview_notifier(policy.channel) if dry_run else create_notifier(policy.channel, environ=environ)
+
+    # 1. 수집. 하나라도 실패하면 알리지도 기록하지도 않는다.
+    try:
+        kev_records = kev.collect()
+        nvd_records = nvd.collect(hours=hours)
+    except CollectorError as exc:
+        out(f"수집 실패: {exc}")
+        return 1
+    key_state = "API 키 사용" if environ.get("NVD_API_KEY") else "API 키 없음"
+    out(f"[수집] KEV 카탈로그 {len(kev_records)}건, NVD 최근 {hours}시간 수정분 {len(nvd_records)}건 ({key_state})")
+
+    # 2. 매칭, KEV 이름으로만 맞은 건은 NVD에서 CVE ID로 다시 조회해 다시 매칭.
+    records: list[VulnRecord] = kev_records + nvd_records
+    matches = match(records, assets)
+    recorded = set() if state is None else set(state.entries)
+    targets = _requery_targets(matches, {r.cve_id for r in nvd_records}, recorded)
+    if targets:
+        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(targets)}건을 NVD에서 CVE ID로 조회")
+        try:
+            extra = nvd.collect_cves(targets)
+        except CollectorError as exc:
+            out(f"NVD 재조회 실패: {exc}")
+            return 1
+        records += extra
+        before = Counter(m.status for m in matches)
+        matches = match(records, assets)
+        after = Counter(m.status for m in matches)
+        out(f"  찾은 레코드 {len(extra)}건. 매칭 {sum(before.values())} → {sum(after.values())}건 "
+            f"(확정 {before[MATCH_CONFIRMED]} → {after[MATCH_CONFIRMED]})")
+
+    # 3. 우선순위. EPSS는 매칭된 CVE만 조회한다.
+    matched_cves = sorted({m.cve_id for m in matches})
+    try:
+        records += epss.collect(matched_cves)
+    except CollectorError as exc:
+        out(f"EPSS 수집 실패: {exc}")
+        return 1
+    priorities = scorer.score(records, scoring, now=now)
+    pairs: list[tuple[MatchResult, PriorityResult]] = [(m, priorities[m.cve_id]) for m in matches]
+    counts = Counter((p.priority, m.status) for m, p in pairs)
+    out(f"[매칭] (CVE, 자산) {len(pairs)}쌍, CVE {len(matched_cves)}건")
+    for priority in PRIORITY_ORDER:
+        parts = ", ".join(f"{MATCH_LABELS[s]} {counts[(priority, s)]}" for s in MATCH_LABELS)
+        rule = "/".join(MATCH_LABELS[s] for s in MATCH_LABELS if policy.should_notify(priority, s)) or "알리지 않음"
+        out(f"  {PRIORITY_LABELS[priority]}: {parts}  (알림: {rule})")
+
+    # 4. 중복 기록과 비교.
+    decision = plan(state, pairs, policy.should_notify)
+    records_by_cve: dict[str, list[VulnRecord]] = {}
+    for record in records:
+        records_by_cve.setdefault(record.cve_id, []).append(record)
+
+    def to_alert(m: MatchResult, p: PriorityResult, previous) -> Alert:
+        return Alert(
+            match=m, priority=p, asset=assets_by_id[m.asset_id],
+            summary=_summary(records_by_cve.get(m.cve_id, [])),
+            previous_priority=previous.priority if previous else None,
+            previous_status=previous.status if previous else None,
+        )
+
+    if decision.baseline:
+        by_priority = decision.counts_by_priority()
+        notice = BaselineNotice(
+            total=len(decision.pairs),
+            by_priority={k: by_priority[k] for k in PRIORITY_ORDER if by_priority.get(k)},
+            recorded_at=now,
+        )
+        messages = notifier.render_baseline(notice)
+        alerts: list[Alert] = []
+        out(f"[기록] 첫 실행: 알림 없이 기준선 {notice.total}건 기록, 요약 메시지 {len(messages)}건")
+    else:
+        alerts = sorted((to_alert(m, p, prev) for m, p, prev in decision.to_notify), key=_alert_sort_key)
+        messages = notifier.render_alerts(alerts) if alerts else []
+        repeats = sum(1 for a in alerts if a.is_repeat)
+        out(f"[알림] 대상 {len(alerts)}건(새 매칭 {len(alerts) - repeats}, 재알림 {repeats}), 메시지 {len(messages)}건")
+
+    if dry_run:
+        out("\n[dry-run] 보내지 않음. 기록도 쓰지 않음.")
+        for index, message in enumerate(messages, 1):
+            out(f"--- 메시지 {index}/{len(messages)} ---\n{render_text(message.payload)}")
+        if decision.baseline:
+            # 기준선이 없었다면 무엇을 알렸을지 미리 본다(규칙 확인용).
+            would = sorted(
+                (to_alert(m, p, None) for m, p in pairs if policy.should_notify(p.priority, m.status)),
+                key=_alert_sort_key,
+            )
+            out(f"\n[참고] 기준선이 아니었다면 알림 대상 {len(would)}건. 앞 {preview_limit}건 메시지:")
+            samples = [notifier.render_alerts([alert])[0] for alert in would[:preview_limit]]
+            for index, message in enumerate(samples, 1):
+                out(f"--- 예시 메시지 {index} ---\n{render_text(message.payload)}")
+        return 0
+
+    # 5. 전송, 6. 기록 저장.
+    report = notifier.deliver(messages)
+    if decision.baseline:
+        if report.error is not None:
+            out(f"기준선 요약 전송 실패({report.error}). 기록을 쓰지 않고 다음 실행에서 다시 기준선을 잡는다.")
+            return 1
+        delivered: set[tuple[str, str]] = set()
+    else:
+        delivered = set(report.delivered_keys)
+    try:
+        save_state(apply(state, decision, delivered=delivered, now=now), state_path)
+    except OSError as exc:
+        out(f"기록 저장 실패: {type(exc).__name__}")
+        return 1
+    out(f"[전송] 메시지 {report.sent_messages}/{len(messages)}건, 알림 {len(delivered)}/{len(alerts)}건 기록")
+    if report.error is not None:
+        out(f"전송 실패: {report.error}")
+        return 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m vuln_radar", description=__doc__.splitlines()[0])
+    parser.add_argument("--state", type=Path, required=True, help="알림 기록 파일(state.json) 경로")
+    parser.add_argument("--dry-run", action="store_true", help="보내지 않고 보낼 메시지만 출력, 기록도 쓰지 않음")
+    parser.add_argument("--hours", type=int, default=DEFAULT_HOURS, help="NVD 조회 범위(최근 N시간 수정분)")
+    parser.add_argument("--preview", type=int, default=2, help="dry-run 첫 실행에서 보여 줄 예시 메시지 수")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    try:
+        return run(state_path=args.state, dry_run=args.dry_run, hours=args.hours, preview_limit=args.preview)
+    except NotifierError as exc:
+        print(f"알림 설정 오류: {exc}")
+        return 1

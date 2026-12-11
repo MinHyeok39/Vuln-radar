@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# vuln-radar: Actions가 bot-state 브랜치를 꺼내 두는 폴더
+.bot-state/

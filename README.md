@@ -1,7 +1,7 @@
 # vuln-radar
 
 신규 취약점(CISA KEV, NVD API 2.0, FIRST EPSS)을 수집해 가상 소규모 회사의 자산 목록과 맞추고
-슬랙으로 알리는 봇. 지금은 수집 → 매칭 → 우선순위 단계까지 만들어져 있다(슬랙 알림은 아직 없음).
+슬랙으로 알리는 봇. GitHub Actions가 6시간마다(UTC 0, 6, 12, 18시) 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다.
 
 ## 구조
 
@@ -11,10 +11,15 @@ src/vuln_radar/models.py        공통 모델: 수집 출력(VulnRecord, CpeMatc
 src/vuln_radar/collectors/      소스별 수집기와 공통 HTTP 도구(_common.py)
 src/vuln_radar/matcher.py       자산 매칭: CPE 범위 → CNA 범위 → 이름만 일치(확인 필요) 순, 결과마다 근거
 src/vuln_radar/scorer.py        우선순위: 긴급(KEV) / 높음 / 보통 / 평가 전 / 낮음
+src/vuln_radar/policy.py        알림 정책: 등급·매칭 상태별 알림 여부, 알림 채널(config.yaml notify)
+src/vuln_radar/state.py         중복 알림 기록: (CVE, 자산)별 최고 수준, 재알림 규칙, 첫 실행 기준선
+src/vuln_radar/notifier.py      알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
+src/vuln_radar/pipeline.py      실행 진입점(python -m vuln_radar)
 assets.yaml                     가상 회사 자산 목록과 자산별 KEV·CNA·CPE 별칭(근거 CVE 포함)
-config.yaml                     우선순위 기준값(EPSS, CVSS)
+config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙
+.github/workflows/scan.yml      정기 실행. 알림 기록은 bot-state 브랜치의 state.json
 tests/                          pytest. 네트워크 없이 tests/fixtures 응답만 쓴다
-scripts/                        수동 확인용 스크립트(smoke_collect.py, dry_run.py)
+scripts/                        수동 확인용 스크립트(smoke_collect.py)
 ```
 
 수집기 공통 형태는 `src/vuln_radar/collectors/__init__.py` 문서에 적혀 있다.
@@ -27,13 +32,27 @@ py -3.12 -m venv .venv   # 또는: uv venv --python 3.12 .venv
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-NVD API 키는 환경변수 `NVD_API_KEY`로만 넘긴다. 코드와 저장소에는 넣지 않는다.
+비밀값은 환경변수로만 넘긴다. 코드와 저장소에는 넣지 않는다.
+- `SLACK_WEBHOOK_URL`: 슬랙 Incoming Webhook URL(알림 전송에 필수, --dry-run에는 필요 없음)
+- `NVD_API_KEY`: 선택. 없으면 NVD 요청 사이에 6초씩 기다린다
 
-## 수동 확인
+## 실행
 
 ```powershell
+$env:PYTHONPATH = "src"
+# 보내지 않고 보낼 메시지만 출력(기록도 쓰지 않음). 기록 파일이 없으면 첫 실행(기준선)으로 본다
+.\.venv\Scripts\python.exe -m vuln_radar --dry-run --state $env:TEMP\vuln-radar\state.json
+# 실제 전송(SLACK_WEBHOOK_URL 필요)
+.\.venv\Scripts\python.exe -m vuln_radar --state <state.json 경로>
 .\.venv\Scripts\python.exe scripts\smoke_collect.py          # 소스별 수집 건수만
-.\.venv\Scripts\python.exe scripts\dry_run.py                # 수집 → 매칭 → 우선순위, 상위 10건 출력
 ```
 
-두 스크립트 모두 실제 API를 부른다. 테스트에서는 부르지 않는다.
+한 번 실행하는 순서: KEV 전체 카탈로그와 NVD 최근 12시간 수정분 수집 → 매칭 → KEV 이름으로만 매칭되고 아직
+기록에 없는 CVE는 NVD에서 CVE ID로 다시 조회해 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → 기록과 비교 →
+알림 → 기록 저장.
+
+- 알림 대상(config.yaml notify.rules): 긴급·높음은 확정과 확인 필요, 보통은 확정만. 평가 전은 보류, 낮음은 알리지 않음.
+- 같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다.
+- 첫 실행(기록 없음)은 알리지 않고 현재 매칭 전체를 기준선으로 기록한 뒤 "기준선 N건 기록" 요약 한 건만 보낸다.
+  NVD API 키가 없으면 첫 실행의 재조회(약 375건)에 40분쯤 걸린다.
+- 수집·전송·기록 중 하나라도 실패하면 종료 코드 1(Actions에서 빨간색). 전송이 중간에 실패하면 보낸 것까지만 기록한다.

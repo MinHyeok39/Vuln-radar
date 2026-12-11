@@ -1,0 +1,78 @@
+# 6시간마다(UTC 0, 6, 12, 18시)와 수동 실행으로 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다.
+# 알림 기록(state.json)은 main이 아니라 bot-state 브랜치에 저장한다.
+# 필요한 Secrets: SLACK_WEBHOOK_URL(필수), NVD_API_KEY(선택. 없으면 NVD 요청 사이 6초씩 기다린다).
+name: scan
+
+on:
+  schedule:
+    - cron: "0 0,6,12,18 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "슬랙으로 보내지 않고 보낼 메시지만 출력(기록도 쓰지 않음)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vuln-radar-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Load bot-state branch
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin bot-state > /dev/null; then
+            git fetch --depth=1 origin +refs/heads/bot-state:refs/remotes/origin/bot-state
+            git worktree add --detach .bot-state origin/bot-state
+            echo "bot-state 브랜치를 읽었다."
+          else
+            git worktree add --detach .bot-state HEAD
+            git -C .bot-state checkout --orphan bot-state
+            git -C .bot-state rm -rfq .
+            echo "bot-state 브랜치가 없다. 첫 실행(기준선 기록)으로 진행한다."
+          fi
+
+      - name: Scan and notify
+        env:
+          PYTHONPATH: src
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m vuln_radar --state .bot-state/state.json $DRY_RUN
+
+      # 전송이 중간에 실패해도 보낸 것까지의 기록은 저장한다(앞 단계가 실패면 job은 빨간색으로 남는다).
+      - name: Save bot-state branch
+        if: ${{ !cancelled() && !inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          cd .bot-state
+          if [ ! -f state.json ]; then
+            echo "저장할 state.json이 없다."
+            exit 0
+          fi
+          git add state.json
+          if git diff --cached --quiet; then
+            echo "기록 변경 없음."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Update alert state ($(date -u +%Y-%m-%dT%H:%MZ))"
+          git push origin HEAD:refs/heads/bot-state
