@@ -6,7 +6,8 @@
 ## 구조
 
 ```
-src/vuln_radar/models.py        수집기 공통 출력(VulnRecord, CpeMatch, Reference)
+src/vuln_radar/models.py        공통 모델: 수집 출력(VulnRecord, CpeMatch, AffectedProduct), 자산(Asset),
+                                매칭 결과(MatchResult), 우선순위 결과(PriorityResult)
 src/vuln_radar/collectors/      소스별 수집기와 공통 HTTP 도구(_common.py)
 tests/                          pytest. 네트워크 없이 tests/fixtures 응답만 쓴다
 scripts/                        수동 확인용 스크립트

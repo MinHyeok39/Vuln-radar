@@ -1,14 +1,21 @@
-"""수집기가 공통으로 돌려주는 데이터 모델.
+"""vuln-radar 공통 데이터 모델.
 
-모든 수집기(KEV, NVD, EPSS)는 ``list[VulnRecord]``를 돌려준다. 레코드 하나는
-"소스 하나가 CVE 하나에 대해 알려 준 내용"이다. 소스별 레코드를 cve_id로 합치는 일은
-다음 단계(매칭·우선순위)에서 한다.
+수집 단계
+    모든 수집기(KEV, NVD, EPSS)는 ``list[VulnRecord]``를 돌려준다. 레코드 하나는
+    "소스 하나가 CVE 하나에 대해 알려 준 내용"이다. 소스별 레코드는 합치지 않은 채로
+    매칭(matcher)과 우선순위(scorer)에 넘기고, 두 모듈이 각자 cve_id로 묶어서 쓴다.
+
+매칭·우선순위 단계
+    - ``Asset``/``AssetAlias``: assets.yaml의 자산 하나와 그 자산의 다른 표기(KEV·CNA·CPE).
+    - ``MatchResult``: (CVE, 자산) 한 쌍이 어떤 근거로 매칭됐는지. 제외된 쌍은 만들지 않는다.
+    - ``PriorityResult``: CVE 하나의 우선순위와 그 이유.
 
 원칙
 - 소스가 모르는 값은 None(목록이면 빈 목록)으로 둔다. 다른 소스 값을 짐작해 채우지 않는다.
 - 2026-04-15부터 NVD는 대부분의 CVE에 CPE를 붙이지 않는다. 그래서 ``cpe_matches``가
-  비어 있어도 vendor/product/description/assigner/references/raw로 원문 정보를 남긴다.
-  매칭 단계는 CPE가 없으면 이 필드들로 대신 판단한다.
+  비어 있어도 CNA가 준 영향 제품 정보를 ``affected``에 정식 필드로 옮기고,
+  vendor/product/description/assigner/references/raw로 원문 정보를 남긴다.
+  매칭 단계는 CPE가 없으면 ``affected``로 대신 판단한다.
 - 시각은 UTC 기준 timezone-aware ``datetime``, 날짜만 있는 값은 ``date``로 둔다.
 """
 
@@ -55,6 +62,51 @@ class CpeMatch:
     match_criteria_id: str | None = None
 
 
+AFFECTED_STATUSES = frozenset({"affected", "unaffected", "unknown"})
+
+
+@dataclass(slots=True)
+class AffectedVersion:
+    """CNA가 준 버전 항목 하나(CVE JSON 5.x ``versions[]``). 값은 원문 표기 그대로 둔다.
+
+    - ``less_than``과 ``less_than_or_equal``이 모두 None이면 ``version`` 한 버전만 가리킨다.
+    - 둘 중 하나가 있으면 ``version`` 이상, 상한 미만(``less_than``) 또는 이하
+      (``less_than_or_equal``) 범위다. 상한 ``*``은 "끝 없음"이고, ``version`` ``0``은
+      흔히 "처음부터"라는 뜻으로 쓰인다.
+    - ``status``: affected, unaffected, unknown 중 하나(``AFFECTED_STATUSES``).
+    - ``version_type``: CNA가 적은 버전 체계(semver, custom, git, rpm 등). 없으면 None.
+    - ``changes`` 등 여기 없는 키는 VulnRecord.raw에 남아 있다.
+    """
+
+    version: str
+    status: str
+    less_than: str | None = None
+    less_than_or_equal: str | None = None
+    version_type: str | None = None
+
+
+@dataclass(slots=True)
+class AffectedProduct:
+    """CNA가 밝힌 영향 제품 하나. NVD 응답의 ``affected[].affectedData[]`` 한 건이다.
+
+    - ``source``: 그 항목이 들어 있던 ``affected[]`` 묶음의 ``source``(CNA 식별자).
+    - ``vendor``, ``product``: CNA 표기 그대로. 없으면 None.
+    - ``package_name``: ``packageName``(패키지 생태계 이름). 없으면 None.
+    - ``purl``: ``packageURL``. 없으면 None.
+    - ``default_status``: ``defaultStatus``. ``versions``에 없는 버전의 상태다
+      (affected, unaffected, unknown). 없으면 None.
+    - ``versions``: ``versions[]``. 없으면 빈 목록.
+    """
+
+    source: str | None = None
+    vendor: str | None = None
+    product: str | None = None
+    package_name: str | None = None
+    purl: str | None = None
+    default_status: str | None = None
+    versions: list[AffectedVersion] = field(default_factory=list)
+
+
 @dataclass(slots=True)
 class Reference:
     """참고 링크. tags는 NVD 태그(Patch, Vendor Advisory 등)이며 없으면 빈 목록."""
@@ -75,6 +127,8 @@ class VulnRecord:
     - published, last_modified: NVD
     - cvss_*: NVD(cvssMetricV31 > V30 > V40 > V2 순, 같은 버전이면 Primary 우선)
     - cpe_matches: NVD configurations. 없으면 빈 목록
+    - affected: NVD affected[].affectedData[](CNA 영향 제품: vendor, product, 버전 범위, purl).
+      없으면 빈 목록
     - cwes: NVD weaknesses, KEV cwes
     - in_kev, kev_*: KEV. NVD 레코드도 cisaExploitAdd가 있으면 in_kev=True와 kev_date_added를 채운다
     - epss_*: EPSS
@@ -97,6 +151,7 @@ class VulnRecord:
     cvss_version: str | None = None
     cvss_vector: str | None = None
     cpe_matches: list[CpeMatch] = field(default_factory=list)
+    affected: list[AffectedProduct] = field(default_factory=list)
     cwes: list[str] = field(default_factory=list)
     in_kev: bool = False
     kev_date_added: date | None = None
@@ -121,6 +176,171 @@ class VulnRecord:
 
     def to_dict(self) -> dict[str, Any]:
         """JSON으로 바로 직렬화할 수 있는 dict. 날짜·시각은 ISO 8601 문자열로 바꾼다."""
+        return _jsonable(asdict(self))
+
+
+# ---------------------------------------------------------------------------
+# 자산
+# ---------------------------------------------------------------------------
+
+ALIAS_SOURCE_KEV = "kev"
+ALIAS_SOURCE_CNA = "cna"
+ALIAS_SOURCE_CPE = "cpe"
+ALIAS_SOURCES = frozenset({ALIAS_SOURCE_KEV, ALIAS_SOURCE_CNA, ALIAS_SOURCE_CPE})
+
+
+def _require_text(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
+
+
+@dataclass(slots=True)
+class AssetAlias:
+    """자산을 가리키는 다른 표기 하나(assets.yaml의 ``aliases[]`` 항목).
+
+    - ``source``: 이 표기를 쓰는 곳.
+      kev = KEV vendorProject/product, cna = NVD affected[].affectedData[]의 vendor/product,
+      cpe = CPE 2.3 문자열의 vendor/product 칸(밑줄 표기 그대로).
+    - ``vendor``, ``product``: 그 소스에 나온 표기 그대로 적는다. 비교 전 정규화는 matcher가 한다.
+    - ``evidence``: 이 표기를 실제 데이터에서 확인한 근거(그 표기가 나온 CVE ID 등).
+      근거 없는 별칭은 두지 않는다.
+    """
+
+    source: str
+    vendor: str
+    product: str
+    evidence: str
+
+    def __post_init__(self) -> None:
+        if self.source not in ALIAS_SOURCES:
+            raise ValueError(f"unknown alias source: {self.source!r}")
+        _require_text(self.vendor, "alias vendor")
+        _require_text(self.product, "alias product")
+        _require_text(self.evidence, "alias evidence")
+
+
+@dataclass(slots=True)
+class Asset:
+    """assets.yaml의 자산 하나. vendor/product는 KEV 표기를 기준으로 적는다.
+
+    ``version``은 자산에 설치된 버전 문자열 그대로다("7.2.5", "2019 CU13", "9.3p1" 등).
+    비교할 수 있는지는 matcher가 판단한다.
+    """
+
+    id: str
+    vendor: str
+    product: str
+    version: str
+    purpose: str | None = None
+    aliases: list[AssetAlias] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        for name in ("id", "vendor", "product", "version"):
+            _require_text(getattr(self, name), f"asset {name}")
+
+    def names(self) -> list[tuple[str, str]]:
+        """이 자산을 가리키는 (vendor, product) 표기 전부. 자기 표기가 맨 앞이다. 정규화 전 값이다."""
+        return [(self.vendor, self.product)] + [(a.vendor, a.product) for a in self.aliases]
+
+
+# ---------------------------------------------------------------------------
+# 매칭 결과
+# ---------------------------------------------------------------------------
+
+MATCH_CONFIRMED = "confirmed"
+MATCH_REVIEW = "review"
+MATCH_LABELS = {MATCH_CONFIRMED: "확정", MATCH_REVIEW: "확인 필요"}
+
+BASIS_CPE_RANGE = "cpe_range"
+"""① NVD CPE(취약 표시된 cpeMatch)의 버전 범위 안에 자산 버전이 있다 → 확정."""
+BASIS_CNA_RANGE = "cna_range"
+"""② CNA 영향 정보(VulnRecord.affected)의 버전 범위 안에 자산 버전이 있다 → 확정."""
+BASIS_NAME_ONLY = "name_only"
+"""③ 벤더·제품명은 일치하지만 버전을 비교할 수 없다 → 확인 필요."""
+BASIS_STATUS = {
+    BASIS_CPE_RANGE: MATCH_CONFIRMED,
+    BASIS_CNA_RANGE: MATCH_CONFIRMED,
+    BASIS_NAME_ONLY: MATCH_REVIEW,
+}
+BASIS_LABELS = {
+    BASIS_CPE_RANGE: "CPE 버전 범위",
+    BASIS_CNA_RANGE: "CNA 버전 범위",
+    BASIS_NAME_ONLY: "이름만 일치",
+}
+
+
+@dataclass(slots=True)
+class MatchResult:
+    """(CVE, 자산) 한 쌍의 매칭 결과. ④ 제외된 쌍은 MatchResult를 만들지 않는다.
+
+    - ``basis``: 매칭 근거(BASIS_*). ``status``는 basis에서 정해진다(BASIS_STATUS).
+    - ``evidence``: 사람이 읽는 근거. 어떤 소스의 어떤 항목이 어떤 범위로 일치했는지,
+      또는 왜 버전을 비교할 수 없었는지 적는다.
+      예: "NVD CPE cpe:2.3:o:fortinet:fortios:*:... 7.2.0 <= v < 7.2.7"
+    """
+
+    cve_id: str
+    asset_id: str
+    basis: str
+    evidence: str
+    status: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.cve_id = normalize_cve_id(self.cve_id)
+        if self.basis not in BASIS_STATUS:
+            raise ValueError(f"unknown match basis: {self.basis!r}")
+        self.status = BASIS_STATUS[self.basis]
+
+    def to_dict(self) -> dict[str, Any]:
+        return _jsonable(asdict(self))
+
+
+# ---------------------------------------------------------------------------
+# 우선순위 결과
+# ---------------------------------------------------------------------------
+
+PRIORITY_URGENT = "urgent"
+PRIORITY_HIGH = "high"
+PRIORITY_MEDIUM = "medium"
+PRIORITY_UNSCORED = "unscored"
+PRIORITY_LOW = "low"
+PRIORITY_ORDER = (
+    PRIORITY_URGENT, PRIORITY_HIGH, PRIORITY_MEDIUM, PRIORITY_UNSCORED, PRIORITY_LOW,
+)
+"""앞일수록 먼저 본다. 정렬 키는 ``PRIORITY_ORDER.index(priority)``."""
+PRIORITY_LABELS = {
+    PRIORITY_URGENT: "긴급",
+    PRIORITY_HIGH: "높음",
+    PRIORITY_MEDIUM: "보통",
+    PRIORITY_UNSCORED: "평가 전",
+    PRIORITY_LOW: "낮음",
+}
+
+
+@dataclass(slots=True)
+class PriorityResult:
+    """CVE 하나의 우선순위.
+
+    - ``reasons``: 그 우선순위가 된 이유(사람이 읽는 문장). 예: "KEV 포함", "EPSS 0.23 >= 0.1"
+    - ``ransomware``: KEV knownRansomwareCampaignUse가 Known이면 True(긴급 표시에 덧붙인다).
+    - ``in_kev``, ``epss_score``, ``cvss_score``: 판단에 쓴 값. 모르면 False/None.
+    """
+
+    cve_id: str
+    priority: str
+    reasons: list[str] = field(default_factory=list)
+    ransomware: bool = False
+    in_kev: bool = False
+    epss_score: float | None = None
+    cvss_score: float | None = None
+
+    def __post_init__(self) -> None:
+        self.cve_id = normalize_cve_id(self.cve_id)
+        if self.priority not in PRIORITY_LABELS:
+            raise ValueError(f"unknown priority: {self.priority!r}")
+
+    def to_dict(self) -> dict[str, Any]:
         return _jsonable(asdict(self))
 
 
