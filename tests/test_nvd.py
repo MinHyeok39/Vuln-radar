@@ -521,3 +521,20 @@ def test_collect_cves_propagates_collector_error_and_hides_key(
     assert error.value.__cause__ is None
     assert error.value.__context__ is None
     assert key not in caplog.text
+
+
+def test_collect_cves_reports_each_result_before_a_later_failure(load_fixture, fake_session, sleep_recorder):
+    base = load_fixture("nvd_cve_single.json")
+    session = fake_session(
+        _single_cve_response(base, "CVE-2026-0001"),
+        {"totalResults": 0, "vulnerabilities": []},
+        *[requests.ConnectionError("down") for _ in range(4)],
+    )
+    seen = []
+    with pytest.raises(CollectorError):
+        nvd.collect_cves(
+            ["CVE-2026-0001", "CVE-2026-0002", "CVE-2026-0003"],
+            session=session, sleep=sleep_recorder,
+            on_result=lambda cve_id, record: seen.append((cve_id, None if record is None else record.cve_id)),
+        )
+    assert seen == [("CVE-2026-0001", "CVE-2026-0001"), ("CVE-2026-0002", None)]

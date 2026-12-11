@@ -8,7 +8,7 @@ import pytest
 from vuln_radar import pipeline
 from vuln_radar.collectors import epss, kev, nvd
 from vuln_radar.collectors._common import CollectorError
-from vuln_radar.models import AffectedProduct, AffectedVersion, CpeMatch, VulnRecord
+from vuln_radar.models import CpeMatch, VulnRecord
 from vuln_radar.notifier import SlackNotifier
 
 NOW = datetime(2026, 12, 11, 6, tzinfo=UTC)
@@ -47,11 +47,20 @@ def _kev():
 
 
 def _forti_nvd():
-    return VulnRecord(
-        FORTI, "nvd", published=NOW - timedelta(days=30), cvss_score=9.8, in_kev=True,
-        affected=[AffectedProduct(vendor="Fortinet", product="FortiOS", versions=[
-            AffectedVersion("7.2.0", "affected", less_than_or_equal="7.2.6", version_type="semver")])],
-    )
+    """재조회 응답. 저장소에는 NVD 원본(cve 객체)이 들어가므로 원본에서 파싱한 레코드를 쓴다."""
+    raw = {
+        "id": FORTI, "vulnStatus": "Analyzed", "published": "2026-11-11T00:00:00.000",
+        "lastModified": "2026-11-12T00:00:00.000", "cisaExploitAdd": "2026-11-11",
+        "descriptions": [{"lang": "en", "value": "FortiOS out-of-bounds write"}],
+        "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {
+            "baseScore": 9.8, "baseSeverity": "CRITICAL", "version": "3.1",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}]},
+        "affected": [{"source": "psirt@fortinet.com", "affectedData": [{
+            "vendor": "Fortinet", "product": "FortiOS", "defaultStatus": "unaffected",
+            "versions": [{"version": "7.2.0", "status": "affected", "lessThanOrEqual": "7.2.6",
+                          "versionType": "semver"}]}]}],
+    }
+    return VulnRecord(FORTI, "nvd", raw=raw)
 
 
 class FakePost:
@@ -82,10 +91,20 @@ def world(monkeypatch):
         assert kwargs["hours"] == 12
         return list(data["nvd"])
 
-    def fake_cves(ids):
+    def fake_cves(ids, on_result=None):
         ids = list(ids)
         data["requested"].append(ids)
-        return [r for r in data["requery"] if r.cve_id in ids]
+        found = []
+        for index, cve in enumerate(ids):
+            if data["fail"] == "requery" and index == 1:
+                raise CollectorError("GET nvd failed")
+            record = next((r for r in data["requery"] if r.cve_id == cve), None)
+            if record is not None:
+                record = nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": record.raw}]})[0]
+                found.append(record)
+            if on_result is not None:
+                on_result(cve, record)
+        return found
 
     def fake_epss(ids):
         return [VulnRecord(cve, "epss", epss_score=0.01) for cve in ids]
@@ -207,3 +226,77 @@ def test_main_requires_webhook_unless_dry_run(tmp_path, world, monkeypatch, caps
     assert "SLACK_WEBHOOK_URL" in capsys.readouterr().out
     assert pipeline.main(["--state", str(tmp_path / "s.json"), "--dry-run"]) == 0
     assert not (tmp_path / "s.json").exists()
+
+
+def _cache(tmp_path):
+    data = json.loads((tmp_path / "state" / "nvd_cache.json").read_text(encoding="utf-8"))
+    return data["entries"]
+
+
+def test_requery_results_are_cached_per_cve_and_reused(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    cache = _cache(tmp_path)
+    assert set(cache) == {FORTI, WINDOWS}
+    assert cache[FORTI]["cve"]["id"] == FORTI and cache[WINDOWS]["cve"] is None  # NVD에 없음도 저장
+    assert cache[FORTI]["fetched_at"] == NOW.isoformat()
+
+    # 기록이 없어진 상황(새 조합)이라도 30일 안의 저장 결과가 있으면 조회하지 않고 그대로 쓴다.
+    (tmp_path / "state" / "state.json").unlink()
+    world["requested"].clear()
+    lines = []
+    assert _run(tmp_path, lines) == 0
+    assert world["requested"] == []
+    assert any("NVD 레코드 1건 사용(이번 조회 0건" in line for line in lines)
+    assert _entries(tmp_path)[(FORTI, "fw-01")]["status"] == "confirmed"
+
+
+def test_cached_results_older_than_cache_days_are_fetched_again_for_new_pairs(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    later = NOW + timedelta(days=31)
+
+    # 이미 기록된 조합은 기간이 지나도 다시 조회하지 않는다(저장 결과로 매칭).
+    world["requested"].clear()
+    assert pipeline.run(state_path=tmp_path / "state" / "state.json", now=later, environ={}, out=[].append) == 0
+    assert world["requested"] == []
+
+    # 기록에 없는 새 조합이 필요로 하면 30일 지난 결과는 다시 조회한다.
+    (tmp_path / "state" / "state.json").unlink()
+    assert pipeline.run(state_path=tmp_path / "state" / "state.json", now=later, environ={}, out=[].append) == 0
+    assert world["requested"] == [[FORTI, WINDOWS]]
+    assert _cache(tmp_path)[FORTI]["fetched_at"] == later.isoformat()
+
+
+def test_interrupted_requery_keeps_progress_and_resumes(tmp_path, world, slack):
+    world["fail"] = "requery"
+    lines = []
+    assert _run(tmp_path, lines) == 1
+    assert any("NVD 재조회 실패" in line for line in lines)
+    assert not (tmp_path / "state" / "state.json").exists()
+    assert set(_cache(tmp_path)) == {FORTI}
+
+    world["fail"] = None
+    world["requested"].clear()
+    assert _run(tmp_path, []) == 0
+    assert world["requested"] == [[WINDOWS]]
+
+
+def test_dry_run_uses_cache_but_never_writes_it(tmp_path, world, slack):
+    assert _run(tmp_path, [], dry_run=True) == 0
+    assert not (tmp_path / "state").exists()
+    assert _run(tmp_path, []) == 0
+    before = (tmp_path / "state" / "nvd_cache.json").read_bytes()
+    (tmp_path / "state" / "state.json").unlink()
+    world["requested"].clear()
+    assert _run(tmp_path, [], dry_run=True) == 0
+    assert world["requested"] == []
+    assert (tmp_path / "state" / "nvd_cache.json").read_bytes() == before
+
+
+def test_corrupt_cache_fails(tmp_path, world, slack):
+    path = tmp_path / "state" / "nvd_cache.json"
+    path.parent.mkdir()
+    path.write_text('{"version": 1, "entries": {"CVE-2026-0003": {"fetched_at": "x", "cve": null}}}',
+                    encoding="utf-8")
+    lines = []
+    assert _run(tmp_path, lines) == 1
+    assert slack.payloads == []

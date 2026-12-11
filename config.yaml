@@ -16,3 +16,9 @@ notify:
     medium: [confirmed]          # 보통: 확정만
     unscored: []                 # 평가 전: 보류. 다음 실행에서 점수가 생기면 그 등급대로 처리
     low: []                      # 낮음: 알리지 않음
+
+# KEV 이름으로만 매칭된 CVE를 NVD에서 CVE ID로 다시 조회한 결과의 보관 기간(일).
+# 결과는 bot-state 브랜치의 nvd_cache.json에 CVE별로 저장한다. 기간이 지난 결과는
+# 기록에 없는 새 (CVE, 자산) 조합이 그 CVE를 필요로 할 때 다시 조회한다.
+nvd_requery:
+  cache_days: 30

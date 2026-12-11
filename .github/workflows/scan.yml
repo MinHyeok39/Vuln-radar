@@ -1,5 +1,7 @@
 # 6시간마다(UTC 0, 6, 12, 18시)와 수동 실행으로 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다.
-# 알림 기록(state.json)은 main이 아니라 bot-state 브랜치에 저장한다.
+# 알림 기록(state.json)과 NVD 재조회 결과(nvd_cache.json)는 main이 아니라 bot-state 브랜치에 저장한다.
+# 시간 제한: 정기 실행 30분, 수동 실행 90분(첫 실행 기준선은 재조회가 많아 오래 걸릴 수 있다).
+# 스캔 단계는 그보다 5분 먼저 끊어서, 시간 초과로 실패해도 그때까지의 재조회 결과는 저장한다.
 # 필요한 Secrets: SLACK_WEBHOOK_URL(필수), NVD_API_KEY(선택. 없으면 NVD 요청 사이 6초씩 기다린다).
 name: scan
 
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 90 || 30 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -50,6 +52,7 @@ jobs:
           fi
 
       - name: Scan and notify
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 85 || 25 }}
         env:
           PYTHONPATH: src
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
@@ -57,17 +60,21 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m vuln_radar --state .bot-state/state.json $DRY_RUN
 
-      # 전송이 중간에 실패해도 보낸 것까지의 기록은 저장한다(앞 단계가 실패면 job은 빨간색으로 남는다).
+      # 전송이 중간에 실패하거나 시간 초과로 끊겨도 그때까지의 기록은 저장한다(앞 단계가 실패면 job은 빨간색).
       - name: Save bot-state branch
         if: ${{ !cancelled() && !inputs.dry_run }}
         run: |
           set -euo pipefail
           cd .bot-state
-          if [ ! -f state.json ]; then
-            echo "저장할 state.json이 없다."
+          files=()
+          for f in state.json nvd_cache.json; do
+            if [ -f "$f" ]; then files+=("$f"); fi
+          done
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "저장할 파일이 없다."
             exit 0
           fi
-          git add state.json
+          git add -- "${files[@]}"
           if git diff --cached --quiet; then
             echo "기록 변경 없음."
             exit 0

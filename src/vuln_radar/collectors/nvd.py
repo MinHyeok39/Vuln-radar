@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -385,8 +385,13 @@ def collect_cves(
     api_key: str | None = None,
     session: HttpSession | None = None,
     sleep: Sleep = time.sleep,
+    on_result: Callable[[str, VulnRecord | None], None] | None = None,
 ) -> list[VulnRecord]:
-    """Fetch multiple CVEs by ID, preserving input order for found records."""
+    """Fetch multiple CVEs by ID, preserving input order for found records.
+
+    ``on_result(cve_id, record_or_none)`` is called after each request, so callers can
+    save progress before a later request fails or the process is stopped.
+    """
     unique_ids: dict[str, None] = {}
     for index, cve_id in enumerate(cve_ids):
         try:
@@ -400,9 +405,10 @@ def collect_cves(
         with new_session() as owned_session:
             return _collect_cve_list(
                 list(unique_ids), api_key=api_key, session=owned_session, sleep=sleep,
+                on_result=on_result,
             )
     return _collect_cve_list(
-        list(unique_ids), api_key=api_key, session=session, sleep=sleep,
+        list(unique_ids), api_key=api_key, session=session, sleep=sleep, on_result=on_result,
     )
 
 
@@ -412,6 +418,7 @@ def _collect_cve_list(
     api_key: str | None,
     session: HttpSession,
     sleep: Sleep,
+    on_result: Callable[[str, VulnRecord | None], None] | None = None,
 ) -> list[VulnRecord]:
     _, delay, _ = _resolve_api_key(api_key)
     records: list[VulnRecord] = []
@@ -419,6 +426,8 @@ def _collect_cve_list(
         if index > 0:
             sleep(delay)
         record = collect_cve(cve_id, api_key=api_key, session=session, sleep=sleep)
+        if on_result is not None:
+            on_result(cve_id, record)
         if record is not None:
             records.append(record)
     return records

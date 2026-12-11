@@ -13,11 +13,12 @@ src/vuln_radar/matcher.py       자산 매칭: CPE 범위 → CNA 범위 → 이
 src/vuln_radar/scorer.py        우선순위: 긴급(KEV) / 높음 / 보통 / 평가 전 / 낮음
 src/vuln_radar/policy.py        알림 정책: 등급·매칭 상태별 알림 여부, 알림 채널(config.yaml notify)
 src/vuln_radar/state.py         중복 알림 기록: (CVE, 자산)별 최고 수준, 재알림 규칙, 첫 실행 기준선
+src/vuln_radar/nvd_cache.py     KEV 이름 일치 건 NVD 재조회 결과 저장(CVE별, 30일)
 src/vuln_radar/notifier.py      알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
 src/vuln_radar/pipeline.py      실행 진입점(python -m vuln_radar)
 assets.yaml                     가상 회사 자산 목록과 자산별 KEV·CNA·CPE 별칭(근거 CVE 포함)
-config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙
-.github/workflows/scan.yml      정기 실행. 알림 기록은 bot-state 브랜치의 state.json
+config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙, 재조회 결과 보관 기간
+.github/workflows/scan.yml      정기 실행. 알림 기록 state.json과 재조회 결과 nvd_cache.json은 bot-state 브랜치
 tests/                          pytest. 네트워크 없이 tests/fixtures 응답만 쓴다
 scripts/                        수동 확인용 스크립트(smoke_collect.py)
 ```
@@ -47,12 +48,16 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe scripts\smoke_collect.py          # 소스별 수집 건수만
 ```
 
-한 번 실행하는 순서: KEV 전체 카탈로그와 NVD 최근 12시간 수정분 수집 → 매칭 → KEV 이름으로만 매칭되고 아직
-기록에 없는 CVE는 NVD에서 CVE ID로 다시 조회해 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → 기록과 비교 →
-알림 → 기록 저장.
+한 번 실행하는 순서: KEV 전체 카탈로그와 NVD 최근 12시간 수정분 수집 → 매칭 → KEV 이름으로만 매칭된 CVE는
+NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → 기록과 비교 → 알림 → 기록 저장.
+
+- KEV 이름 일치 건의 NVD 레코드는 CVE ID로 조회한 결과를 기록 파일 옆 nvd_cache.json에 CVE별로 저장해 쓴다.
+  NVD 요청은 기록에 없는 새 (CVE, 자산) 조합에 필요한 CVE 중 저장 결과가 없거나 30일(config.yaml
+  nvd_requery.cache_days)이 지난 것에만 보낸다. 조회 도중 끊겨도 20건마다 파일에 써 두므로 다음 실행이 이어받는다.
 
 - 알림 대상(config.yaml notify.rules): 긴급·높음은 확정과 확인 필요, 보통은 확정만. 평가 전은 보류, 낮음은 알리지 않음.
 - 같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다.
 - 첫 실행(기록 없음)은 알리지 않고 현재 매칭 전체를 기준선으로 기록한 뒤 "기준선 N건 기록" 요약 한 건만 보낸다.
-  NVD API 키가 없으면 첫 실행의 재조회(약 375건)에 40분쯤 걸린다.
+  NVD API 키가 없으면 첫 실행의 재조회(약 375건)에 40분쯤 걸린다. 첫 실행은 수동 실행(시간 제한 90분)으로 한다.
+- Actions 시간 제한: 정기 실행 30분, 수동 실행 90분. 스캔 단계는 5분 먼저 끊고, 그때까지의 결과는 bot-state에 저장한다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1(Actions에서 빨간색). 전송이 중간에 실패하면 보낸 것까지만 기록한다.

@@ -4,6 +4,9 @@
     python -m vuln_radar --state <state.json 경로> [--dry-run] [--hours 12]
 
 - 첫 실행(기록 파일 없음)에는 알림 대신 현재 매칭 전체를 기준선으로 기록하고 요약 한 건만 보낸다.
+- KEV 이름 일치 건의 NVD 재조회 결과는 기록 파일과 같은 폴더의 nvd_cache.json에 CVE별로 저장한다.
+  조회는 기록에 없는 새 (CVE, 자산) 조합에 필요한 CVE 중, 저장 결과가 없거나 nvd_requery.cache_days(30일)가
+  지난 것만 한다. 저장된 결과는 조회 없이 매칭에 쓴다. 조회 도중 중단돼도 그때까지의 결과는 파일에 남는다.
 - --dry-run이면 알림을 보내지 않고 기록도 쓰지 않는다. 보낼 메시지만 출력한다.
 - 비밀값은 환경변수로만 읽는다: SLACK_WEBHOOK_URL(알림), NVD_API_KEY(있으면 NVD에 사용). 값은 출력하지 않는다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1. 전송이 중간에 실패하면 보낸 것까지만 기록한다.
@@ -38,6 +41,7 @@ from .models import (
     PriorityResult,
     VulnRecord,
 )
+from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
 from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
 from .policy import CHANNEL_SLACK, load_policy
 from .state import StateError, apply, load_state, plan, save_state
@@ -45,6 +49,8 @@ from .state import StateError, apply, load_state, plan, save_state
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_HOURS = 12
 SUMMARY_MAX_CHARS = 400
+NVD_CACHE_FILE = "nvd_cache.json"
+CACHE_SAVE_EVERY = 20  # 재조회 결과를 몇 건마다 파일에 쓸지(시간 초과로 끊겨도 진행분을 남긴다)
 
 logger = logging.getLogger(__name__)
 Output = Callable[[str], None]
@@ -108,6 +114,26 @@ def _requery_targets(
     })
 
 
+def _fetch_into_cache(
+    cve_ids: list[str], cache: NvdCache, path: Path, *, now: datetime, persist: bool
+) -> None:
+    """CVE ID로 조회해 결과(NVD에 없으면 없음으로)를 저장소에 넣는다. persist면 몇 건마다 파일에도 쓴다."""
+    done = 0
+
+    def on_result(cve_id: str, record: VulnRecord | None) -> None:
+        nonlocal done
+        cache.put(cve_id, record.raw if record is not None else None, now)
+        done += 1
+        if persist and done % CACHE_SAVE_EVERY == 0:
+            save_cache(cache, path)
+
+    try:
+        nvd.collect_cves(cve_ids, on_result=on_result)
+    finally:
+        if persist and done:
+            save_cache(cache, path)
+
+
 def run(
     *,
     state_path: Path,
@@ -126,9 +152,12 @@ def run(
     assets_by_id = {asset.id: asset for asset in assets}
     scoring = scorer.load_config(root / "config.yaml")
     policy = load_policy(root / "config.yaml")
+    cache_days = load_cache_days(root / "config.yaml")
+    cache_path = Path(state_path).parent / NVD_CACHE_FILE
     try:
         state = load_state(state_path)
-    except StateError as exc:
+        cache = load_cache(cache_path)
+    except (StateError, CacheError) as exc:
         out(f"기록 파일을 읽을 수 없음: {exc}")
         return 1
     notifier = _preview_notifier(policy.channel) if dry_run else create_notifier(policy.channel, environ=environ)
@@ -147,14 +176,26 @@ def run(
     records: list[VulnRecord] = kev_records + nvd_records
     matches = match(records, assets)
     recorded = set() if state is None else set(state.entries)
-    targets = _requery_targets(matches, {r.cve_id for r in nvd_records}, recorded)
-    if targets:
-        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(targets)}건을 NVD에서 CVE ID로 조회")
+    window = {r.cve_id for r in nvd_records}
+    name_only = sorted({m.cve_id for m in matches if m.basis == BASIS_NAME_ONLY and m.cve_id not in window})
+    targets = _requery_targets(matches, window, recorded)
+    fetch = [cve for cve in targets if not cache.is_fresh(cve, now, cache_days)]
+    if fetch:
+        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건 중 새 조합 {len(targets)}건, "
+            f"저장 결과가 없거나 {cache_days}일 지난 {len(fetch)}건을 NVD에서 CVE ID로 조회")
         try:
-            extra = nvd.collect_cves(targets)
+            _fetch_into_cache(fetch, cache, cache_path, now=now, persist=not dry_run)
         except CollectorError as exc:
             out(f"NVD 재조회 실패: {exc}")
             return 1
+        except OSError as exc:
+            out(f"재조회 결과 저장 실패: {type(exc).__name__}")
+            return 1
+    extra = [record for cve in name_only if (record := cache.record(cve)) is not None]
+    if name_only:
+        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건: NVD 레코드 {len(extra)}건 사용"
+            f"(이번 조회 {len(fetch)}건, 나머지는 저장 결과)")
+    if extra:
         records += extra
         before = Counter(m.status for m in matches)
         matches = match(records, assets)
