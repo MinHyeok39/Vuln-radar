@@ -9,7 +9,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from vuln_radar.models import SOURCE_NVD, CpeMatch, Reference, VulnRecord
+from vuln_radar.models import SOURCE_NVD, CpeMatch, Reference, VulnRecord, normalize_cve_id
 
 from ._common import (
     RETRY_STATUSES,
@@ -36,6 +36,9 @@ logger = logging.getLogger(__name__)
 
 def _cpe_match(match: dict[str, Any]) -> CpeMatch:
     criteria = match["criteria"]
+    vulnerable = match["vulnerable"]
+    if not isinstance(vulnerable, bool):
+        raise ValueError("invalid CPE vulnerable flag")
     components = []
     offset = 0
     while True:
@@ -47,7 +50,7 @@ def _cpe_match(match: dict[str, Any]) -> CpeMatch:
         if criteria[offset] != ":":
             raise ValueError("invalid CPE escape")
         offset += 1
-    if len(components) != 13 or components[:2] != ["cpe", "2.3"]:
+    if len(components) != 13 or not all(components) or components[:2] != ["cpe", "2.3"]:
         raise ValueError("invalid CPE 2.3 criteria")
 
     vendor, product, version = (
@@ -63,28 +66,47 @@ def _cpe_match(match: dict[str, Any]) -> CpeMatch:
         version_start_excluding=match.get("versionStartExcluding"),
         version_end_including=match.get("versionEndIncluding"),
         version_end_excluding=match.get("versionEndExcluding"),
-        vulnerable=match["vulnerable"],
+        vulnerable=vulnerable,
         match_criteria_id=match.get("matchCriteriaId"),
     )
 
 
-def _parse_cve(cve: dict[str, Any]) -> VulnRecord:
-    metrics = cve.get("metrics", {})
+def _array(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _objects(value: Any) -> list[dict[str, Any]]:
+    return [item for item in _array(value) if isinstance(item, dict)]
+
+
+def _parse_cpe_matches(cve: dict[str, Any], cve_id: str) -> list[CpeMatch]:
+    matches = []
+    for configuration in _objects(cve.get("configurations")):
+        for node in _objects(configuration.get("nodes")):
+            for match in _array(node.get("cpeMatch")):
+                try:
+                    matches.append(_cpe_match(match))
+                except (KeyError, TypeError, ValueError):
+                    logger.warning("Skipping malformed NVD CPE match for %s", cve_id)
+    return matches
+
+
+def _parse_cve(cve: dict[str, Any], cve_id: str) -> VulnRecord:
+    metrics = cve.get("metrics")
+    if not isinstance(metrics, dict):
+        metrics = {}
     metric = {}
     for key in _METRIC_KEYS:
-        entries = metrics.get(key, [])
+        entries = _objects(metrics.get(key))
         if entries:
             metric = next((entry for entry in entries if entry.get("type") == "Primary"), entries[0])
             break
-    cvss = metric.get("cvssData", {})
+    cvss = metric.get("cvssData")
+    if not isinstance(cvss, dict):
+        cvss = {}
     severity = metric.get("baseSeverity") if key == "cvssMetricV2" else cvss.get("baseSeverity")
 
-    matches = [
-        _cpe_match(match)
-        for configuration in cve.get("configurations", [])
-        for node in configuration["nodes"]
-        for match in node["cpeMatch"]
-    ]
+    matches = _parse_cpe_matches(cve, cve_id)
     vulnerable = next((match for match in matches if match.vulnerable), None)
     vendor = vulnerable.vendor if vulnerable else None
     product = vulnerable.product if vulnerable else None
@@ -93,8 +115,8 @@ def _parse_cve(cve: dict[str, Any]) -> VulnRecord:
         affected = next(
             (
                 entry
-                for group in cve.get("affected", [])
-                for entry in group.get("affectedData", [])
+                for group in _objects(cve.get("affected"))
+                for entry in _objects(group.get("affectedData"))
                 if entry.get("vendor") and entry.get("product")
             ),
             {},
@@ -103,50 +125,66 @@ def _parse_cve(cve: dict[str, Any]) -> VulnRecord:
 
     in_kev = "cisaExploitAdd" in cve
     return VulnRecord(
-        cve_id=cve["id"],
+        cve_id=cve_id,
         source=SOURCE,
         vendor=vendor,
         product=product,
         title=cve.get("cisaVulnerabilityName") if in_kev else None,
-        description=next((d["value"] for d in cve.get("descriptions", []) if d["lang"] == "en"), None),
+        description=next(
+            (d["value"] for d in _objects(cve.get("descriptions"))
+             if d.get("lang") == "en" and isinstance(d.get("value"), str)),
+            None,
+        ),
         published=parse_datetime(cve.get("published")),
         last_modified=parse_datetime(cve.get("lastModified")),
         assigner=cve.get("sourceIdentifier"),
         vuln_status=cve.get("vulnStatus"),
         cvss_score=to_float(cvss.get("baseScore")),
-        cvss_severity=severity.upper() if severity else None,
+        cvss_severity=severity.upper() if isinstance(severity, str) and severity else None,
         cvss_version=cvss.get("version"),
         cvss_vector=cvss.get("vectorString"),
         cwes=list(dict.fromkeys(
             item["value"]
-            for weakness in cve.get("weaknesses", [])
-            for item in weakness["description"]
-            if item["value"].startswith("CWE-")
+            for weakness in _objects(cve.get("weaknesses"))
+            for item in _objects(weakness.get("description"))
+            if isinstance(item.get("value"), str) and item["value"].startswith("CWE-")
         )),
         cpe_matches=matches,
         in_kev=in_kev,
         kev_date_added=parse_date(cve.get("cisaExploitAdd")),
         kev_due_date=parse_date(cve.get("cisaActionDue")) if in_kev else None,
         references=[
-            Reference(ref["url"], ref.get("source"), ref.get("tags", []))
-            for ref in cve.get("references", [])
+            Reference(ref["url"], ref.get("source"), _array(ref.get("tags")))
+            for ref in _objects(cve.get("references"))
+            if isinstance(ref.get("url"), str)
         ],
         raw=cve,
     )
 
 
+def _validate_page(payload: Any) -> None:
+    if not isinstance(payload, dict) or not isinstance(payload.get("vulnerabilities"), list):
+        raise CollectorError("Invalid NVD response: vulnerabilities must be a list")
+    total = payload.get("totalResults")
+    if type(total) is not int or total < 0:
+        raise CollectorError("Invalid NVD response: totalResults must be a non-negative integer")
+
+
 def parse(payload: dict[str, Any]) -> list[VulnRecord]:
     """Convert one NVD response page to records."""
+    _validate_page(payload)
     records = []
-    for index, item in enumerate(payload.get("vulnerabilities", [])):
+    for index, item in enumerate(payload["vulnerabilities"]):
         try:
             cve = item["cve"]
             if cve.get("vulnStatus") == "Rejected":
                 logger.debug("Skipping rejected NVD CVE at index %d", index)
                 continue
-            records.append(_parse_cve(cve))
+            cve_id = normalize_cve_id(cve["id"])
         except (AttributeError, KeyError, TypeError, ValueError):
             logger.warning("Skipping malformed NVD CVE at index %d", index)
+            continue
+        records.append(_parse_cve(cve, cve_id))
     return records
 
 
@@ -212,9 +250,10 @@ def collect(
         if safe_error is not None:
             raise safe_error
 
-        if not payload.get("vulnerabilities"):
+        page_records = parse(payload)
+        if not payload["vulnerabilities"]:
             break
-        for record in parse(payload):
+        for record in page_records:
             previous = records.get(record.cve_id)
             if previous is None or (
                 record.last_modified is not None
