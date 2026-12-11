@@ -1,0 +1,7 @@
+# vuln-radar 설정. 다음 단계에서 다른 항목을 추가할 수 있다.
+priority:
+  high:
+    epss_min: 0.1  # EPSS가 이 값 이상이면 높음
+    cvss_min: 9.0  # CVSS가 이 값 이상이면 높음
+  medium:
+    cvss_min: 7.0  # CVSS가 이 값 이상이면 보통
