@@ -1,73 +1,344 @@
 # vuln-radar 테스트용 가상 회사 자산 목록. 실제 회사가 아니다.
 # vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
+# aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
 assets:
   - id: fw-01
     vendor: Fortinet
     product: FortiOS
     version: "7.2.5"
     purpose: 사내 경계 방화벽 및 임직원 SSL VPN 게이트웨이
+    aliases:
+      - source: kev
+        vendor: Fortinet
+        product: FortiOS and FortiProxy
+        evidence: CVE-2025-24472
+      - source: kev
+        vendor: Fortinet
+        product: FortiOS and FortiProxy SSL-VPN
+        evidence: CVE-2023-27997
+      - source: kev
+        vendor: Fortinet
+        product: FortiOS and FortiADC
+        evidence: CVE-2018-13374
   - id: ssh-01
     vendor: OpenBSD
     product: OpenSSH
     version: "9.3p1"
     purpose: 리눅스 서버 관리자 원격 접속 및 파일 전송
+    aliases: []
   - id: rmt-01
     vendor: TeamViewer
     product: Desktop
     version: "15.49.2"
     purpose: 임직원 PC 장애 대응용 원격지원 도구
+    aliases:
+      - source: cpe
+        vendor: teamviewer
+        product: teamviewer
+        evidence: CVE-2019-18988
+      - source: cpe
+        vendor: teamviewer
+        product: remote
+        evidence: CVE-2024-0819
+      - source: cna
+        vendor: TeamViewer
+        product: Remote Full Client
+        evidence: CVE-2024-0819
+      - source: cna
+        vendor: TeamViewer
+        product: Remote (Full Client)
+        evidence: CVE-2024-2451
+      - source: cna
+        vendor: TeamViewer
+        product: Remote Client
+        evidence: CVE-2024-1933
   - id: mail-01
     vendor: Microsoft
     product: Exchange Server
     version: "2019 CU13"
     purpose: 사내 이메일 및 일정 공유 서버
+    aliases:
+      - source: kev
+        vendor: Microsoft
+        product: Exchange
+        evidence: CVE-2021-42321
+      - source: cna
+        vendor: Microsoft
+        product: Microsoft Exchange Server 2019 Cumulative Update 13
+        evidence: CVE-2024-21410
   - id: collab-01
     vendor: Atlassian
     product: Confluence
     version: "8.5.4"
     purpose: 사내 문서화 및 팀 협업 위키
+    aliases:
+      - source: kev
+        vendor: Atlassian
+        product: Confluence Data Center and Server
+        evidence: CVE-2023-22527
+      - source: kev
+        vendor: Atlassian
+        product: Confluence Server and Data Center
+        evidence: CVE-2021-26084
+      - source: kev
+        vendor: Atlassian
+        product: Confluence Server and Data Server
+        evidence: CVE-2019-3396
+      - source: kev
+        vendor: Atlassian
+        product: Confluence Server/Data Center
+        evidence: CVE-2022-26134
+      - source: cpe
+        vendor: atlassian
+        product: confluence_data_center
+        evidence: CVE-2023-22527
+      - source: cpe
+        vendor: atlassian
+        product: confluence_server
+        evidence: CVE-2023-22527
   - id: scm-01
     vendor: GitLab
     product: GitLab
     version: "16.7.2"
     purpose: 개발팀 소스코드 저장소 및 CI/CD 협업 서버
+    aliases:
+      - source: kev
+        vendor: GitLab
+        product: GitLab CE/EE
+        evidence: CVE-2023-7028
+      - source: kev
+        vendor: GitLab
+        product: Community and Enterprise Editions
+        evidence: CVE-2021-39935
+      - source: kev
+        vendor: GitLab
+        product: Community Edition and Enterprise Edition
+        evidence: CVE-2026-97229
   - id: web-01
     vendor: Apache
     product: HTTP Server
     version: "2.4.58"
     purpose: 회사 소개 홈페이지 및 리버스 프록시 웹서버
+    aliases:
+      - source: kev
+        vendor: Apache
+        product: Apache
+        evidence: CVE-2021-40438
+      - source: cna
+        vendor: Apache Software Foundation
+        product: Apache HTTP Server
+        evidence: CVE-2024-38475
   - id: was-01
     vendor: Apache
     product: Tomcat
     version: "10.1.18"
     purpose: 사내 업무용 웹 애플리케이션 서버(WAS)
+    aliases:
+      - source: cna
+        vendor: Apache Software Foundation
+        product: Apache Tomcat
+        evidence: CVE-2025-24813
   - id: os-01
     vendor: Microsoft
     product: Windows
     version: "11 23H2"
     purpose: 임직원 업무용 PC 표준 운영체제
+    aliases:
+      - source: kev
+        vendor: Microsoft
+        product: DWM Core Library
+        evidence: CVE-2024-30051
+      - source: kev
+        vendor: Microsoft
+        product: SmartScreen Prompt
+        evidence: CVE-2024-29988
+      - source: kev
+        vendor: Microsoft
+        product: Windows Ancillary Function Driver for WinSock
+        evidence: CVE-2026-68820
+      - source: kev
+        vendor: Microsoft
+        product: Internet Key Exchange (IKE) Service Extensions
+        evidence: CVE-2026-33824
+      - source: cpe
+        vendor: microsoft
+        product: windows_11_23h2
+        evidence: CVE-2024-30051
+      - source: cna
+        vendor: Microsoft
+        product: Windows 11 Version 23H2
+        evidence: CVE-2024-30051
   - id: os-02
     vendor: Linux
     product: Kernel
     version: "6.1.0"
     purpose: 사내 웹 및 업무 서버 운영체제 커널
+    aliases:
+      - source: cpe
+        vendor: linux
+        product: linux_kernel
+        evidence: CVE-2024-53150
+      - source: cna
+        vendor: Linux
+        product: Linux
+        evidence: CVE-2026-52910
   - id: brw-01
     vendor: Google
     product: Chrome
     version: "120.0.6099.199"
     purpose: 임직원 업무용 표준 웹 브라우저
+    aliases:
+      - source: kev
+        vendor: Google
+        product: Chromium
+        evidence: CVE-2024-4671
+      - source: kev
+        vendor: Google
+        product: Chromium V8
+        evidence: CVE-2026-87491
+      - source: kev
+        vendor: Google
+        product: Chromium Mojo
+        evidence: CVE-2025-2783
+      - source: kev
+        vendor: Google
+        product: Chromium WebP
+        evidence: CVE-2023-4863
+      - source: kev
+        vendor: Google
+        product: Chromium WebRTC
+        evidence: CVE-2023-7024
+      - source: kev
+        vendor: Google
+        product: Chromium Skia
+        evidence: CVE-2023-6345
+      - source: kev
+        vendor: Google
+        product: Chromium libvpx
+        evidence: CVE-2023-5217
+      - source: kev
+        vendor: Google
+        product: Chromium Blink
+        evidence: CVE-2021-21206
+      - source: kev
+        vendor: Google
+        product: Chromium Intents
+        evidence: CVE-2022-2856
+      - source: kev
+        vendor: Google
+        product: Chromium GPU
+        evidence: CVE-2022-4135
+      - source: kev
+        vendor: Google
+        product: Chromium Network Service
+        evidence: CVE-2022-3038
+      - source: kev
+        vendor: Google
+        product: Chromium Animation
+        evidence: CVE-2022-0609
+      - source: kev
+        vendor: Google
+        product: Chromium Indexed DB API
+        evidence: CVE-2021-30633
+      - source: kev
+        vendor: Google
+        product: Chromium PopupBlocker
+        evidence: CVE-2021-30533
+      - source: kev
+        vendor: Google
+        product: Chromium Portals
+        evidence: CVE-2021-37973
+      - source: kev
+        vendor: Google
+        product: Chromium WebGL
+        evidence: CVE-2021-30554
+      - source: kev
+        vendor: Google
+        product: Chrome Blink
+        evidence: CVE-2019-5786
+      - source: kev
+        vendor: Google
+        product: Chrome FreeType
+        evidence: CVE-2020-15999
+      - source: kev
+        vendor: Google
+        product: Chrome Media
+        evidence: CVE-2020-6572
+      - source: kev
+        vendor: Google
+        product: Chrome WebAudio
+        evidence: CVE-2019-13720
+      - source: kev
+        vendor: Google
+        product: Dawn
+        evidence: CVE-2026-5281
+      - source: kev
+        vendor: Google
+        product: Skia
+        evidence: CVE-2026-3909
   - id: nas-01
     vendor: Synology
     product: DiskStation Manager (DSM)
     version: "7.2.1"
     purpose: 부서별 공용 문서 저장 및 사내 파일 공유 NAS
+    aliases:
+      - source: cpe
+        vendor: synology
+        product: diskstation_manager
+        evidence: CVE-2024-10441
+      - source: cna
+        vendor: Synology
+        product: Synology DiskStation Manager (DSM)
+        evidence: CVE-2017-15894
   - id: bkp-01
     vendor: Veeam
     product: Backup & Replication
     version: "12.1.0"
     purpose: 주요 서버 및 파일 공유 데이터 정기 백업
+    aliases:
+      - source: cpe
+        vendor: veeam
+        product: "veeam_backup_&_replication"
+        evidence: CVE-2024-40711
+      - source: cna
+        vendor: Veeam
+        product: Backup and Recovery
+        evidence: CVE-2024-40710
+      - source: cna
+        vendor: veeam
+        product: backup_and_replication
+        evidence: CVE-2024-40717
   - id: pdf-01
     vendor: Adobe
     product: Acrobat and Reader
     version: "2023.008.20470"
     purpose: 계약서 및 보고서 PDF 열람·편집 도구
+    aliases:
+      - source: kev
+        vendor: Adobe
+        product: Acrobat
+        evidence: CVE-2020-9715
+      - source: kev
+        vendor: Adobe
+        product: Reader
+        evidence: CVE-2013-0641
+      - source: kev
+        vendor: Adobe
+        product: Reader and Acrobat
+        evidence: CVE-2011-2462
+      - source: cpe
+        vendor: adobe
+        product: acrobat_dc
+        evidence: CVE-2026-34621
+      - source: cpe
+        vendor: adobe
+        product: acrobat_reader_dc
+        evidence: CVE-2026-34621
+      - source: cpe
+        vendor: adobe
+        product: acrobat_reader
+        evidence: CVE-2023-21608
+      - source: cna
+        vendor: Adobe
+        product: Adobe Acrobat and Reader
+        evidence: CVE-2020-9715
