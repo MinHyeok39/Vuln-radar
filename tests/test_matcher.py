@@ -11,6 +11,7 @@ from vuln_radar.models import (
     MATCH_REVIEW,
     AffectedProduct,
     AffectedVersion,
+    Asset,
     CpeMatch,
     VulnRecord,
 )
@@ -93,7 +94,9 @@ def test_invalid_inventory(tmp_path, document):
         ({"version_end_excluding": "7.2.5"}, None),
         ({}, BASIS_CPE_RANGE),
         ({"vulnerable": False}, None),
-        ({"version_start_including": "8", "version_end_excluding": "custom"}, BASIS_NAME_ONLY),
+        ({"version_start_including": "8", "version_end_excluding": "custom"}, None),
+        ({"version_start_including": "custom", "version_end_excluding": "7"}, None),
+        ({"version_start_including": "7", "version_end_excluding": "custom"}, BASIS_NAME_ONLY),
     ],
 )
 def test_cpe_bounds_and_alias(assets, bounds, basis):
@@ -116,7 +119,11 @@ def test_cpe_bounds_and_alias(assets, bounds, basis):
         ([AffectedVersion("7.2.0", "affected", less_than="7.2.6")], None, BASIS_CNA_RANGE),
         ([AffectedVersion("7.2.0", "affected", less_than="7.2.5")], None, None),
         ([AffectedVersion("7.2.0", "affected", less_than_or_equal="7.2.5")], None, BASIS_CNA_RANGE),
-        ([AffectedVersion("7.2.0", "affected", less_than_or_equal="7.2.*")], None, BASIS_NAME_ONLY),
+        ([AffectedVersion("7.2.0", "affected", less_than_or_equal="7.2.*")], None, BASIS_CNA_RANGE),
+        ([AffectedVersion("7.2.0", "affected", less_than="7.2.*")], None, None),
+        ([AffectedVersion("7.2.0", "affected", less_than="7.3.*")], None, BASIS_CNA_RANGE),
+        ([AffectedVersion("7.2.0", "affected", less_than="custom.*")], None, BASIS_NAME_ONLY),
+        ([AffectedVersion("8", "unaffected", less_than="custom.*")], "affected", BASIS_CNA_RANGE),
         ([AffectedVersion("7.2.5", "affected")], None, BASIS_CNA_RANGE),
         ([AffectedVersion("7.2.0", "affected", less_than="*")], None, BASIS_CNA_RANGE),
         ([AffectedVersion("7.2.0", "affected", less_than_or_equal="*")], None, BASIS_CNA_RANGE),
@@ -136,6 +143,42 @@ def test_cna_versions(assets, versions, default, basis):
     assert [result.basis for result in results] == ([basis] if basis else [])
     if results:
         assert "CNA psirt@example.test Fortinet FortiOS" in results[0].evidence
+
+
+def test_linux_kernel_cna_with_wildcard_unaffected_ranges():
+    product = AffectedProduct(
+        vendor="Linux",
+        product="Linux",
+        default_status="affected",
+        versions=[
+            AffectedVersion("5.15", "affected", version_type="semver"),
+            AffectedVersion("0", "unaffected", less_than="5.15", version_type="semver"),
+            AffectedVersion("6.1.176", "unaffected", less_than_or_equal="6.1.*", version_type="semver"),
+            AffectedVersion("6.6.100", "unaffected", less_than_or_equal="6.6.*", version_type="semver"),
+            AffectedVersion("6.12", "unaffected", less_than_or_equal="*", version_type="original_commit_for_fix"),
+            AffectedVersion("abc123", "unaffected", less_than="def456", version_type="git"),
+        ],
+    )
+    versions = ["6.1.0", "6.1.200", "6.6.50", "5.10.0", "6.13"]
+    assets = [Asset(version, "Linux", "Linux", version) for version in versions]
+    results = match([VulnRecord(CVE, "nvd", affected=[product])], assets)
+    assert [(result.asset_id, result.basis) for result in results] == [
+        ("6.1.0", BASIS_CNA_RANGE),
+        ("6.6.50", BASIS_CNA_RANGE),
+    ]
+    assert all("defaultStatus=affected" in result.evidence for result in results)
+
+
+def test_cna_wildcard_evidence_preserves_original_bound():
+    product = AffectedProduct(
+        vendor="Linux",
+        product="Linux",
+        versions=[AffectedVersion("6.1.176", "affected", less_than_or_equal="6.1.*")],
+    )
+    assets = [Asset(version, "Linux", "Linux", version) for version in ["6.1.200", "6.2.0"]]
+    result, = match([VulnRecord(CVE, "nvd", affected=[product])], assets)
+    assert result.asset_id == "6.1.200"
+    assert "v <= 6.1.*" in result.evidence
 
 
 def test_invalid_asset_versions_require_review(assets):

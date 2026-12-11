@@ -84,23 +84,36 @@ def _evaluate(
     raw_version: str,
     bounds: list[tuple[str, str]],
     evidence: str,
+    *,
+    allow_prefix_upper: bool = False,
 ) -> tuple[_Verdict, str]:
     if asset_version is None:
         return (
             _Verdict.UNKNOWN,
             f"자산 버전 {raw_version!r}은 packaging으로 비교할 수 없음; {evidence}",
         )
-    comparisons = []
+    invalid_boundary = None
     for relation, value in bounds:
         try:
-            boundary = Version(value)
+            if allow_prefix_upper and relation in {"<", "<="} and value.endswith(".*"):
+                prefix = Version(value[:-2]).release
+                width = len(prefix)
+                release = (asset_version.release + (0,) * width)[:width]
+                within = _COMPARISONS[relation](release, prefix)
+            else:
+                within = _COMPARISONS[relation](asset_version, Version(value))
         except InvalidVersion:
-            return (
-                _Verdict.UNKNOWN,
-                f"버전 경계 {value!r}은 packaging으로 비교할 수 없음; {evidence}",
-            )
-        comparisons.append(_COMPARISONS[relation](asset_version, boundary))
-    return (_Verdict.IN if all(comparisons) else _Verdict.OUT), evidence
+            if invalid_boundary is None:
+                invalid_boundary = value
+            continue
+        if not within:
+            return _Verdict.OUT, evidence
+    if invalid_boundary is not None:
+        return (
+            _Verdict.UNKNOWN,
+            f"버전 경계 {invalid_boundary!r}은 packaging으로 비교할 수 없음; {evidence}",
+        )
+    return _Verdict.IN, evidence
 
 
 def _range_text(bounds: list[tuple[str, str]]) -> str:
@@ -148,7 +161,9 @@ def _cna_verdict(
             if item.less_than_or_equal is not None and item.less_than_or_equal != "*":
                 bounds.append(("<=", item.less_than_or_equal))
         evidence = f"{name} ({_range_text(bounds)}, status={item.status})"
-        verdict, evidence = _evaluate(version, raw_version, bounds, evidence)
+        verdict, evidence = _evaluate(
+            version, raw_version, bounds, evidence, allow_prefix_upper=True
+        )
         if verdict is _Verdict.IN:
             covering.setdefault(item.status, evidence)
         elif verdict is _Verdict.UNKNOWN and unknown is None:
