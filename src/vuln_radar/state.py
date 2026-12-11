@@ -1,0 +1,231 @@
+"""(CVE, 자산)별 알림 기준선과 재알림 기록."""
+
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from functools import total_ordering
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .models import (
+    MATCH_CONFIRMED,
+    MATCH_REVIEW,
+    PRIORITY_ORDER,
+    MatchResult,
+    PriorityResult,
+    normalize_cve_id,
+)
+
+_VERSION = 1
+_STATUS_ORDER = (MATCH_REVIEW, MATCH_CONFIRMED)
+
+type _Key = tuple[str, str]
+type _Pair = tuple[MatchResult, PriorityResult]
+
+
+class StateError(RuntimeError):
+    """기존 알림 기록을 읽거나 해석할 수 없다."""
+
+
+@total_ordering
+@dataclass(frozen=True)
+class Level:
+    priority: str
+    status: str
+
+    def __post_init__(self) -> None:
+        if self.priority not in PRIORITY_ORDER or self.status not in _STATUS_ORDER:
+            raise ValueError("invalid alert level")
+
+    def _rank(self) -> tuple[int, int]:
+        return -PRIORITY_ORDER.index(self.priority), _STATUS_ORDER.index(self.status)
+
+    def __lt__(self, other: Level) -> bool:
+        if not isinstance(other, Level):
+            return NotImplemented
+        return self._rank() < other._rank()
+
+
+@dataclass(frozen=True)
+class StateEntry:
+    level: Level
+    first_seen: datetime
+    last_seen: datetime
+    notified_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AlertState:
+    baseline_at: datetime
+    updated_at: datetime
+    entries: dict[_Key, StateEntry]
+
+
+@dataclass(frozen=True)
+class Plan:
+    baseline: bool
+    pairs: tuple[_Pair, ...]
+    to_notify: tuple[tuple[MatchResult, PriorityResult, Level | None], ...]
+
+    def counts_by_priority(self) -> dict[str, int]:
+        """기준선 요약에 쓸 우선순위별 고유 쌍 수."""
+        return dict(Counter(priority.priority for _, priority in self.pairs))
+
+
+def _read_time(value: str) -> datetime:
+    parsed = datetime.fromisoformat(value)
+    if parsed.utcoffset() != timedelta(0):
+        raise ValueError("state timestamps must be in UTC")
+    return parsed
+
+
+def _write_time(value: datetime) -> str:
+    if value.utcoffset() is None:
+        raise ValueError("state timestamps must include a time zone")
+    return value.astimezone(UTC).isoformat()
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return result
+
+
+def load_state(path: str | Path) -> AlertState | None:
+    """기록 파일이 없을 때만 새 기준선이 필요하다고 판단한다."""
+    try:
+        with Path(path).open(encoding="utf-8") as stream:
+            data = json.load(stream, object_pairs_hook=_unique_object)
+        if not isinstance(data, dict) or type(data.get("version")) is not int:
+            raise ValueError("invalid state version")
+        if data["version"] != _VERSION:
+            raise ValueError("unsupported state version")
+        if not isinstance(data["entries"], dict):
+            raise ValueError("invalid entries")
+
+        entries: dict[_Key, StateEntry] = {}
+        for cve_id, assets in data["entries"].items():
+            if normalize_cve_id(cve_id) != cve_id or not isinstance(assets, dict):
+                raise ValueError("invalid CVE entry")
+            for asset_id, record in assets.items():
+                if not asset_id.strip() or not isinstance(record, dict):
+                    raise ValueError("invalid asset entry")
+                notified_at = record["notified_at"]
+                entries[cve_id, asset_id] = StateEntry(
+                    level=Level(record["priority"], record["status"]),
+                    first_seen=_read_time(record["first_seen"]),
+                    last_seen=_read_time(record["last_seen"]),
+                    notified_at=None if notified_at is None else _read_time(notified_at),
+                )
+
+        return AlertState(
+            baseline_at=_read_time(data["baseline_at"]),
+            updated_at=_read_time(data["updated_at"]),
+            entries=entries,
+        )
+    except FileNotFoundError:
+        if Path(path).is_symlink():
+            raise StateError(f"Cannot read alert state at {path}") from None
+        return None
+    except (OSError, KeyError, TypeError, ValueError, RecursionError) as exc:
+        raise StateError(f"Invalid or unreadable alert state at {path}") from exc
+
+
+def save_state(state: AlertState, path: str | Path) -> None:
+    """같은 디렉터리의 임시 파일에 쓴 뒤 기록 파일을 교체한다."""
+    entries: dict[str, dict[str, dict[str, str | None]]] = {}
+    for (cve_id, asset_id), record in state.entries.items():
+        entries.setdefault(cve_id, {})[asset_id] = {
+            "priority": record.level.priority,
+            "status": record.level.status,
+            "first_seen": _write_time(record.first_seen),
+            "last_seen": _write_time(record.last_seen),
+            "notified_at": (
+                None if record.notified_at is None else _write_time(record.notified_at)
+            ),
+        }
+    data = {
+        "version": _VERSION,
+        "baseline_at": _write_time(state.baseline_at),
+        "updated_at": _write_time(state.updated_at),
+        "entries": entries,
+    }
+
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n", dir=path.parent, delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def plan(
+    state: AlertState | None,
+    pairs: Iterable[_Pair],
+    should_notify: Callable[[str, str], bool],
+) -> Plan:
+    """각 쌍의 최고 수준을 고른 뒤 필요한 알림을 정한다."""
+    selected: dict[_Key, tuple[_Pair, Level]] = {}
+    for match, priority in pairs:
+        key = match.cve_id, match.asset_id
+        current = Level(priority.priority, match.status)
+        if key not in selected or current > selected[key][1]:
+            selected[key] = (match, priority), current
+
+    unique_pairs = tuple(pair for pair, _ in selected.values())
+    if state is None:
+        return Plan(baseline=True, pairs=unique_pairs, to_notify=())
+
+    notifications = []
+    for key, ((match, priority), current) in selected.items():
+        previous = state.entries[key].level if key in state.entries else None
+        if should_notify(current.priority, current.status) and (
+            previous is None or current > previous
+        ):
+            notifications.append((match, priority, previous))
+    return Plan(baseline=False, pairs=unique_pairs, to_notify=tuple(notifications))
+
+
+def apply(
+    state: AlertState | None,
+    plan: Plan,
+    *,
+    delivered: set[_Key],
+    now: datetime,
+) -> AlertState:
+    """기준선과 전송 결과를 반영한 새 기록을 만든다."""
+    if now.utcoffset() is None:
+        raise ValueError("now must include a time zone")
+    now = now.astimezone(UTC)
+    entries = {} if state is None else state.entries.copy()
+    pending = {(match.cve_id, match.asset_id) for match, _, _ in plan.to_notify}
+    for match, priority in plan.pairs:
+        key = match.cve_id, match.asset_id
+        sent = not plan.baseline and key in delivered
+        if key in pending and not sent:
+            continue
+        previous = entries.get(key)
+        current = Level(priority.priority, match.status)
+        notified_at = previous.notified_at if previous else None
+        entries[key] = StateEntry(
+            level=current if previous is None else max(previous.level, current),
+            first_seen=now if previous is None else previous.first_seen,
+            last_seen=now,
+            notified_at=now if sent else notified_at,
+        )
+    baseline_at = now if plan.baseline or state is None else state.baseline_at
+    return AlertState(baseline_at=baseline_at, updated_at=now, entries=entries)
