@@ -1,0 +1,23 @@
+assets:
+  - id: firewall
+    vendor: Fortinet
+    product: FortiOS
+    version: "7.2.5"
+    purpose: Firewall
+    aliases:
+      - source: cpe
+        vendor: Fortinet
+        product: Forti OS
+        evidence: CVE-2024-21762
+  - id: mail
+    vendor: Microsoft
+    product: Exchange Server
+    version: "2019 CU13"
+  - id: desktop
+    vendor: Microsoft
+    product: Windows
+    version: "11 23H2"
+  - id: ssh
+    vendor: OpenBSD
+    product: OpenSSH
+    version: "9.3p1"
