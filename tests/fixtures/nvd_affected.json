@@ -1,0 +1,70 @@
+{
+  "resultsPerPage": 3,
+  "startIndex": 0,
+  "totalResults": 3,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "timestamp": "2026-12-11T03:00:00.000",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-99990",
+        "sourceIdentifier": "assigner@example.org",
+        "vulnStatus": "Awaiting Analysis",
+        "affected": [
+          null,
+          {
+            "source": "  packages@example.org  ",
+            "affectedData": [
+              {
+                "product": " ",
+                "packageName": "  Example-Package  ",
+                "packageURL": " pkg:pypi/example-package ",
+                "defaultStatus": ["invalid"],
+                "versions": [
+                  {"version": "2.0", "status": "unknown"},
+                  {"status": "affected"},
+                  {"version": "2.1", "status": {}},
+                  null,
+                  {"version": "3.0", "lessThan": "*", "versionType": "custom", "status": "affected"}
+                ]
+              },
+              {"vendor": 42, "product": null, "packageName": [], "packageURL": false},
+              null
+            ]
+          },
+          {
+            "source": "kernel@example.org",
+            "affectedData": [
+              {
+                "vendor": "Linux",
+                "product": "Linux",
+                "defaultStatus": "affected",
+                "versions": [
+                  {"version": "0", "lessThan": "4.5", "versionType": "semver", "status": "unaffected"},
+                  {"version": "6.1.176", "lessThanOrEqual": "6.1.*", "versionType": "semver", "status": "unaffected"},
+                  {
+                    "version": "538950a1b7527a0a52ccd9337e3fcd304f027f13",
+                    "lessThan": "08264d5bba0bdd3a79bc2984fee09286aba0c4eb",
+                    "versionType": "git",
+                    "status": "affected"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "cve": {"id": "CVE-2026-99991", "vulnStatus": "Awaiting Analysis"}
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-99992",
+        "vulnStatus": "Awaiting Analysis",
+        "affected": {"affectedData": [{"vendor": "Example", "product": "Example"}]}
+      }
+    }
+  ]
+}

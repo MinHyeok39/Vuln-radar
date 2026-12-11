@@ -1,4 +1,4 @@
-"""Collect CVE updates from the NVD CVE API 2.0."""
+"""Collect CVE updates from the NVD CVE API 2.0, including CNA affected products."""
 
 from __future__ import annotations
 
@@ -9,7 +9,16 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from vuln_radar.models import SOURCE_NVD, CpeMatch, Reference, VulnRecord, normalize_cve_id
+from vuln_radar.models import (
+    AFFECTED_STATUSES,
+    SOURCE_NVD,
+    AffectedProduct,
+    AffectedVersion,
+    CpeMatch,
+    Reference,
+    VulnRecord,
+    normalize_cve_id,
+)
 
 from ._common import (
     RETRY_STATUSES,
@@ -91,6 +100,53 @@ def _parse_cpe_matches(cve: dict[str, Any], cve_id: str) -> list[CpeMatch]:
     return matches
 
 
+def _text(value: Any) -> str | None:
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
+def _parse_affected_versions(value: Any, cve_id: str) -> list[AffectedVersion]:
+    versions = []
+    for entry in _array(value):
+        if isinstance(entry, dict):
+            version = _text(entry.get("version"))
+            status = _text(entry.get("status"))
+            if version is not None and status in AFFECTED_STATUSES:
+                versions.append(AffectedVersion(
+                    version=version,
+                    status=status,
+                    less_than=_text(entry.get("lessThan")),
+                    less_than_or_equal=_text(entry.get("lessThanOrEqual")),
+                    version_type=_text(entry.get("versionType")),
+                ))
+                continue
+        logger.warning("Skipping malformed NVD affected version for %s", cve_id)
+    return versions
+
+
+def _parse_affected(value: Any, cve_id: str) -> list[AffectedProduct]:
+    products = []
+    for group in _objects(value):
+        source = _text(group.get("source"))
+        for entry in _objects(group.get("affectedData")):
+            vendor = _text(entry.get("vendor"))
+            product = _text(entry.get("product"))
+            package_name = _text(entry.get("packageName"))
+            purl = _text(entry.get("packageURL"))
+            if not any((vendor, product, package_name, purl)):
+                continue
+            default_status = _text(entry.get("defaultStatus"))
+            products.append(AffectedProduct(
+                source=source,
+                vendor=vendor,
+                product=product,
+                package_name=package_name,
+                purl=purl,
+                default_status=default_status if default_status in AFFECTED_STATUSES else None,
+                versions=_parse_affected_versions(entry.get("versions"), cve_id),
+            ))
+    return products
+
+
 def _parse_cve(cve: dict[str, Any], cve_id: str) -> VulnRecord:
     metrics = cve.get("metrics")
     if not isinstance(metrics, dict):
@@ -150,6 +206,7 @@ def _parse_cve(cve: dict[str, Any], cve_id: str) -> VulnRecord:
             if isinstance(item.get("value"), str) and item["value"].startswith("CWE-")
         )),
         cpe_matches=matches,
+        affected=_parse_affected(cve.get("affected"), cve_id),
         in_kev=in_kev,
         kev_date_added=parse_date(cve.get("cisaExploitAdd")),
         kev_due_date=parse_date(cve.get("cisaActionDue")) if in_kev else None,
