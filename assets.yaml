@@ -1,6 +1,7 @@
 # vuln-radar 테스트용 가상 회사 자산 목록. 실제 회사가 아니다.
 # vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
 # aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
+# eol: true는 벤더 지원이 끝난 버전이다(생략하면 false). 알림에 "지원 종료 버전"을 붙인다.
 assets:
   - id: fw-01
     vendor: Fortinet
@@ -120,10 +121,6 @@ assets:
     version: "2.4.58"
     purpose: 회사 소개 홈페이지 및 리버스 프록시 웹서버
     aliases:
-      - source: kev
-        vendor: Apache
-        product: Apache
-        evidence: CVE-2021-40438
       - source: cna
         vendor: Apache Software Foundation
         product: Apache HTTP Server
@@ -143,6 +140,7 @@ assets:
     product: Windows
     version: "11 23H2"
     purpose: 임직원 업무용 PC 표준 운영체제
+    eol: true  # Windows 11 23H2는 지원 종료. Microsoft CNA가 새 CVE에 23H2를 적지 않는다
     aliases:
       - source: kev
         vendor: Microsoft

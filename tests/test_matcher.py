@@ -240,3 +240,24 @@ def test_merges_sources_and_keeps_cve_then_asset_order(assets):
         (earlier, "desktop", BASIS_NAME_ONLY),
         (CVE, "firewall", BASIS_CPE_RANGE),
     ]
+
+
+def test_load_assets_reads_eol(tmp_path):
+    path = tmp_path / "assets.yaml"
+    path.write_text(
+        "assets:\n"
+        "  - {id: a, vendor: V, product: P, version: '1', eol: true}\n"
+        "  - {id: b, vendor: V, product: Q, version: '2'}\n",
+        encoding="utf-8",
+    )
+    assert [asset.eol for asset in load_assets(path)] == [True, False]
+    path.write_text("assets:\n  - {id: a, vendor: V, product: P, version: '1', eol: 'yes'}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="'a'"):
+        load_assets(path)
+
+
+def test_repository_assets_load():
+    assets = {asset.id: asset for asset in load_assets(Path(__file__).resolve().parents[1] / "assets.yaml")}
+    assert assets["os-01"].eol is True
+    assert [a.id for a in assets.values() if a.eol] == ["os-01"]
+    assert ("Apache", "Apache") not in assets["web-01"].names()

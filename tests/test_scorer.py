@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -99,6 +100,7 @@ def test_custom_config_changes_priority(tmp_path):
         "priority:\n"
         "  high: {epss_min: 0.2, cvss_min: 10}\n"
         "  medium: {cvss_min: 6}\n"
+        "  unscored: {max_age_days: 3}\n"
         "future: {enabled: true}\n",
         encoding="utf-8",
     )
@@ -126,6 +128,13 @@ def test_custom_config_changes_priority(tmp_path):
         ("priority.high.cvss_min", 10.1, False),
         ("priority.medium.cvss_min", -1, False),
         ("priority.medium.cvss_min", float("nan"), False),
+        ("priority.unscored", None, True),
+        ("priority.unscored.max_age_days", None, True),
+        ("priority.unscored.max_age_days", 1.5, False),
+        ("priority.unscored.max_age_days", "14", False),
+        ("priority.unscored.max_age_days", True, False),
+        ("priority.unscored.max_age_days", -1, False),
+        ("priority.unscored.extra", 1, False),
     ],
 )
 def test_invalid_config_identifies_key(tmp_path, key, value, remove):
@@ -148,3 +157,40 @@ def test_invalid_config_identifies_key(tmp_path, key, value, remove):
 def test_missing_config_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_config(tmp_path / "missing.yaml")
+
+
+NOW = datetime(2026, 12, 11, 12, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("age", "priority", "reasons"),
+    [
+        (timedelta(days=0), PRIORITY_UNSCORED, ["EPSS·CVSS 모두 없음", "게시 0일째 <= 14일"]),
+        (timedelta(days=14), PRIORITY_UNSCORED, ["EPSS·CVSS 모두 없음", "게시 14일째 <= 14일"]),
+        (timedelta(days=14, seconds=1), PRIORITY_LOW, ["EPSS·CVSS 모두 없음", "게시 14일째 > 14일"]),
+        (timedelta(days=400), PRIORITY_LOW, ["EPSS·CVSS 모두 없음", "게시 400일째 > 14일"]),
+        (timedelta(days=-1), PRIORITY_UNSCORED, ["EPSS·CVSS 모두 없음", "게시 0일째 <= 14일"]),
+    ],
+)
+def test_unscored_only_within_max_age(age, priority, reasons):
+    records = [VulnRecord(CVE, "nvd", published=NOW - age)]
+    result = score_cve(CVE, records, ScoringConfig(), now=NOW)
+    assert (result.priority, result.reasons) == (priority, reasons)
+    assert score(records, ScoringConfig(), now=NOW)[CVE].priority == priority
+
+
+def test_unscored_age_uses_earliest_published_and_config_limit():
+    records = [
+        VulnRecord(CVE, "nvd", published=NOW - timedelta(days=5)),
+        VulnRecord(CVE, "kev", published=NOW - timedelta(days=2)),
+    ]
+    assert score_cve(CVE, records, ScoringConfig(unscored_max_age_days=4), now=NOW).priority == PRIORITY_LOW
+    assert score_cve(CVE, records, ScoringConfig(unscored_max_age_days=5), now=NOW).priority == PRIORITY_UNSCORED
+
+
+def test_age_limit_does_not_touch_scored_cves():
+    old = NOW - timedelta(days=400)
+    records = [VulnRecord(CVE, "nvd", published=old, cvss_score=7.5)]
+    assert score_cve(CVE, records, ScoringConfig(), now=NOW).priority == PRIORITY_MEDIUM
+    kev = [VulnRecord(CVE, "kev", in_kev=True), VulnRecord(CVE, "nvd", published=old)]
+    assert score_cve(CVE, kev, ScoringConfig(), now=NOW).priority == PRIORITY_URGENT

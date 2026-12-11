@@ -14,6 +14,8 @@ from vuln_radar.models import (
     PRIORITY_URGENT,
     SOURCE_NVD,
     AffectedProduct,
+    Alert,
+    BaselineNotice,
     AffectedVersion,
     Asset,
     AssetAlias,
@@ -168,3 +170,60 @@ def test_priority_result_validates_priority():
     assert result.to_dict()["ransomware"] is True
     with pytest.raises(ValueError):
         PriorityResult(cve_id="CVE-2026-0001", priority="critical")
+
+
+def test_asset_eol_defaults_false_and_must_be_bool():
+    assert Asset(id="a", vendor="v", product="p", version="1").eol is False
+    assert Asset(id="a", vendor="v", product="p", version="1", eol=True).eol is True
+    with pytest.raises(ValueError):
+        Asset(id="a", vendor="v", product="p", version="1", eol="yes")
+
+
+def _alert_parts(cve="CVE-2026-0001", asset_id="os-01"):
+    match = MatchResult(cve_id=cve, asset_id=asset_id, basis=BASIS_NAME_ONLY, evidence="e")
+    priority = PriorityResult(cve_id=cve, priority=PRIORITY_URGENT)
+    asset = Asset(id="os-01", vendor="Microsoft", product="Windows", version="11 23H2", eol=True)
+    return match, priority, asset
+
+
+def test_alert_key_url_and_repeat():
+    match, priority, asset = _alert_parts()
+    alert = Alert(match, priority, asset, summary="<!channel> & co")
+    assert alert.key == ("CVE-2026-0001", "os-01")
+    assert alert.nvd_url == "https://nvd.nist.gov/vuln/detail/CVE-2026-0001"
+    assert alert.is_repeat is False
+    assert alert.summary == "<!channel> & co"
+    again = Alert(match, priority, asset, previous_priority="high", previous_status=MATCH_REVIEW)
+    assert again.is_repeat is True
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"previous_priority": "high"},
+        {"previous_status": MATCH_REVIEW},
+        {"previous_priority": "critical", "previous_status": MATCH_REVIEW},
+        {"previous_priority": "high", "previous_status": "maybe"},
+    ],
+)
+def test_alert_rejects_bad_previous_level(kwargs):
+    match, priority, asset = _alert_parts()
+    with pytest.raises(ValueError):
+        Alert(match, priority, asset, **kwargs)
+
+
+def test_alert_parts_must_agree():
+    match, priority, asset = _alert_parts()
+    with pytest.raises(ValueError):
+        Alert(match, PriorityResult(cve_id="CVE-2026-0002", priority=PRIORITY_URGENT), asset)
+    with pytest.raises(ValueError):
+        Alert(MatchResult("CVE-2026-0001", "fw-01", BASIS_NAME_ONLY, "e"), priority, asset)
+
+
+def test_baseline_notice_validates_counts():
+    notice = BaselineNotice(total=3, by_priority={PRIORITY_URGENT: 1, "low": 2})
+    assert notice.total == 3
+    with pytest.raises(ValueError):
+        BaselineNotice(total=-1)
+    with pytest.raises(ValueError):
+        BaselineNotice(total=1, by_priority={"critical": 1})

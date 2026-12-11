@@ -10,6 +10,10 @@
     - ``MatchResult``: (CVE, 자산) 한 쌍이 어떤 근거로 매칭됐는지. 제외된 쌍은 만들지 않는다.
     - ``PriorityResult``: CVE 하나의 우선순위와 그 이유.
 
+알림 단계
+    - ``Alert``: 알릴 (CVE, 자산) 한 쌍. 채널(슬랙 등)과 상관없는 내용만 담는다.
+    - ``BaselineNotice``: 첫 실행에서 기준선을 기록했다는 요약 한 건.
+
 원칙
 - 소스가 모르는 값은 None(목록이면 빈 목록)으로 둔다. 다른 소스 값을 짐작해 채우지 않는다.
 - 2026-04-15부터 NVD는 대부분의 CVE에 CPE를 붙이지 않는다. 그래서 ``cpe_matches``가
@@ -226,6 +230,7 @@ class Asset:
 
     ``version``은 자산에 설치된 버전 문자열 그대로다("7.2.5", "2019 CU13", "9.3p1" 등).
     비교할 수 있는지는 matcher가 판단한다.
+    ``eol``이 True면 벤더 지원이 끝난 버전이다. 알림에 "지원 종료 버전"을 붙인다.
     """
 
     id: str
@@ -234,10 +239,13 @@ class Asset:
     version: str
     purpose: str | None = None
     aliases: list[AssetAlias] = field(default_factory=list)
+    eol: bool = False
 
     def __post_init__(self) -> None:
         for name in ("id", "vendor", "product", "version"):
             _require_text(getattr(self, name), f"asset {name}")
+        if not isinstance(self.eol, bool):
+            raise ValueError("asset eol must be true or false")
 
     def names(self) -> list[tuple[str, str]]:
         """이 자산을 가리키는 (vendor, product) 표기 전부. 자기 표기가 맨 앞이다. 정규화 전 값이다."""
@@ -342,6 +350,76 @@ class PriorityResult:
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable(asdict(self))
+
+
+
+# ---------------------------------------------------------------------------
+# 알림
+# ---------------------------------------------------------------------------
+
+NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/{cve_id}"
+
+
+@dataclass(slots=True)
+class Alert:
+    """알릴 (CVE, 자산) 한 쌍. 채널 구현(슬랙 등)이 이 내용으로 메시지를 만든다.
+
+    - ``match``, ``priority``, ``asset``: 같은 CVE·같은 자산이어야 한다.
+    - ``summary``: 외부 피드에서 온 한 줄 설명(KEV vulnerabilityName 또는 NVD 영어 설명).
+      채널 구현이 그 채널의 제어 문자를 이스케이프한 뒤 쓴다. 없으면 None.
+    - ``previous_priority``, ``previous_status``: 이 쌍에 대해 이전에 기록된 등급과 매칭 상태.
+      둘 다 None이면 처음 알리는 것이고, 있으면 등급 상승이나 확인 필요 → 확정으로 다시 알리는 것이다.
+    """
+
+    match: MatchResult
+    priority: PriorityResult
+    asset: Asset
+    summary: str | None = None
+    previous_priority: str | None = None
+    previous_status: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.match.cve_id != self.priority.cve_id:
+            raise ValueError("alert match and priority must be for the same CVE")
+        if self.match.asset_id != self.asset.id:
+            raise ValueError("alert match and asset must be for the same asset")
+        if (self.previous_priority is None) != (self.previous_status is None):
+            raise ValueError("previous_priority and previous_status go together")
+        if self.previous_priority is not None and self.previous_priority not in PRIORITY_LABELS:
+            raise ValueError(f"unknown priority: {self.previous_priority!r}")
+        if self.previous_status is not None and self.previous_status not in MATCH_LABELS:
+            raise ValueError(f"unknown match status: {self.previous_status!r}")
+
+    @property
+    def key(self) -> tuple[str, str]:
+        """중복 알림 키 (CVE, 자산 id)."""
+        return self.match.cve_id, self.asset.id
+
+    @property
+    def is_repeat(self) -> bool:
+        """이전에 기록된 적이 있어 변화 때문에 다시 알리는 것인지."""
+        return self.previous_priority is not None
+
+    @property
+    def nvd_url(self) -> str:
+        return NVD_DETAIL_URL.format(cve_id=self.match.cve_id)
+
+
+@dataclass(slots=True)
+class BaselineNotice:
+    """첫 실행에서 알림 대신 보내는 요약. ``total``은 기준선으로 기록한 (CVE, 자산) 쌍 수,
+    ``by_priority``는 우선순위별 쌍 수(PRIORITY_* 키, 0인 등급은 빠질 수 있다)."""
+
+    total: int
+    by_priority: dict[str, int] = field(default_factory=dict)
+    recorded_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.total, bool) or not isinstance(self.total, int) or self.total < 0:
+            raise ValueError("baseline total must be a non-negative int")
+        for priority in self.by_priority:
+            if priority not in PRIORITY_LABELS:
+                raise ValueError(f"unknown priority: {priority!r}")
 
 
 def _jsonable(value: Any) -> Any:
