@@ -1,0 +1,73 @@
+# vuln-radar 테스트용 가상 회사 자산 목록. 실제 회사가 아니다.
+# vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
+assets:
+  - id: fw-01
+    vendor: Fortinet
+    product: FortiOS
+    version: "7.2.5"
+    purpose: 사내 경계 방화벽 및 임직원 SSL VPN 게이트웨이
+  - id: ssh-01
+    vendor: OpenBSD
+    product: OpenSSH
+    version: "9.3p1"
+    purpose: 리눅스 서버 관리자 원격 접속 및 파일 전송
+  - id: rmt-01
+    vendor: TeamViewer
+    product: Desktop
+    version: "15.49.2"
+    purpose: 임직원 PC 장애 대응용 원격지원 도구
+  - id: mail-01
+    vendor: Microsoft
+    product: Exchange Server
+    version: "2019 CU13"
+    purpose: 사내 이메일 및 일정 공유 서버
+  - id: collab-01
+    vendor: Atlassian
+    product: Confluence
+    version: "8.5.4"
+    purpose: 사내 문서화 및 팀 협업 위키
+  - id: scm-01
+    vendor: GitLab
+    product: GitLab
+    version: "16.7.2"
+    purpose: 개발팀 소스코드 저장소 및 CI/CD 협업 서버
+  - id: web-01
+    vendor: Apache
+    product: HTTP Server
+    version: "2.4.58"
+    purpose: 회사 소개 홈페이지 및 리버스 프록시 웹서버
+  - id: was-01
+    vendor: Apache
+    product: Tomcat
+    version: "10.1.18"
+    purpose: 사내 업무용 웹 애플리케이션 서버(WAS)
+  - id: os-01
+    vendor: Microsoft
+    product: Windows
+    version: "11 23H2"
+    purpose: 임직원 업무용 PC 표준 운영체제
+  - id: os-02
+    vendor: Linux
+    product: Kernel
+    version: "6.1.0"
+    purpose: 사내 웹 및 업무 서버 운영체제 커널
+  - id: brw-01
+    vendor: Google
+    product: Chrome
+    version: "120.0.6099.199"
+    purpose: 임직원 업무용 표준 웹 브라우저
+  - id: nas-01
+    vendor: Synology
+    product: DiskStation Manager (DSM)
+    version: "7.2.1"
+    purpose: 부서별 공용 문서 저장 및 사내 파일 공유 NAS
+  - id: bkp-01
+    vendor: Veeam
+    product: Backup & Replication
+    version: "12.1.0"
+    purpose: 주요 서버 및 파일 공유 데이터 정기 백업
+  - id: pdf-01
+    vendor: Adobe
+    product: Acrobat and Reader
+    version: "2023.008.20470"
+    purpose: 계약서 및 보고서 PDF 열람·편집 도구
