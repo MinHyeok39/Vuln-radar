@@ -24,6 +24,10 @@
        epss.collect(cve_ids: Iterable[str], *, batch_size: int = 100, session=None, sleep=time.sleep)
        nvd.collect(*, hours: int = 24, now: datetime | None = None, api_key: str | None = None,
                    session=None, sleep=time.sleep)
+       nvd.collect_cve(cve_id: str, *, api_key: str | None = None,
+                       session=None, sleep=time.sleep) -> VulnRecord | None
+       nvd.collect_cves(cve_ids: Iterable[str], *, api_key: str | None = None,
+                        session=None, sleep=time.sleep)
 
 4. HTTP 요청은 ``_common.get_json``만 거친다(내부에서 ``session.get``만 부른다). 실패하면
    ``_common.CollectorError``가 올라온다.

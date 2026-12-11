@@ -1,0 +1,156 @@
+{
+  "resultsPerPage": 1,
+  "startIndex": 0,
+  "totalResults": 1,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "timestamp": "2026-12-11T05:00:00.000",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-8376",
+        "sourceIdentifier": "9b29abf9-4ab0-4765-b253-1875cd9b441e",
+        "published": "2026-05-26T00:16:57.150",
+        "lastModified": "2026-12-10T18:38:45.477",
+        "vulnStatus": "Analyzed",
+        "cveTags": [],
+        "descriptions": [
+          {
+            "lang": "en",
+            "value": "Perl versions before 5.40.5-RC1, from 5.41.0 before 5.42.3-RC1, from 5.43.0 before 5.43.11 have a heap buffer overflow when compiling regular expressions with a repeated fixed string on 32-bit builds."
+          }
+        ],
+        "affected": [
+          {
+            "source": "9b29abf9-4ab0-4765-b253-1875cd9b441e",
+            "affectedData": [
+              {
+                "defaultStatus": "unaffected",
+                "collectionURL": "https://cpan.org/modules",
+                "packageName": "perl",
+                "packageURL": "pkg:cpan/perl",
+                "versions": [
+                  {
+                    "version": "0",
+                    "lessThan": "5.40.5-RC1",
+                    "versionType": "custom",
+                    "status": "affected"
+                  },
+                  {
+                    "version": "5.41.0",
+                    "lessThan": "5.42.3-RC1",
+                    "versionType": "custom",
+                    "status": "affected"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "source": "0b142b55-0307-4c5a-b3c9-f314f3fb7c5e",
+            "affectedData": [
+              {
+                "vendor": "Siemens",
+                "product": "SIMATIC S7-1500 CPU 1518-4 PN/DP MFP (6ES7518-4AX00-1AB0)",
+                "defaultStatus": "unknown",
+                "versions": [
+                  {
+                    "version": "V3.1.7",
+                    "lessThan": "*",
+                    "versionType": "custom",
+                    "status": "affected"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                "baseScore": 9.8,
+                "baseSeverity": "CRITICAL"
+              }
+            }
+          ]
+        },
+        "weaknesses": [
+          {
+            "source": "9b29abf9-4ab0-4765-b253-1875cd9b441e",
+            "type": "Secondary",
+            "description": [
+              {
+                "lang": "en",
+                "value": "CWE-680"
+              }
+            ]
+          }
+        ],
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:perl:perl:*:*:*:*:*:*:*:*",
+                    "versionEndIncluding": "5.40.4",
+                    "matchCriteriaId": "991724ED-813D-4CF4-B13B-3CD8C1C3399F"
+                  },
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:perl:perl:*:*:*:*:*:*:*:*",
+                    "versionStartIncluding": "5.41.0",
+                    "versionEndIncluding": "5.42.2",
+                    "matchCriteriaId": "AE31AA9D-0B17-491D-BE7A-FA3CEF6B876C"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "operator": "AND",
+            "nodes": [
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:o:siemens:simatic_s7-1500_cpu_1518-4_pn\\/dp_mfp_firmware:3.1.7:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "34D6C6D0-512C-4234-B8E4-C31FCE83FB7D"
+                  }
+                ]
+              },
+              {
+                "operator": "OR",
+                "negate": false,
+                "cpeMatch": [
+                  {
+                    "vulnerable": false,
+                    "criteria": "cpe:2.3:h:siemens:simatic_s7-1500_cpu_1518-4_pn\\/dp_mfp:-:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "3BC4FA01-8DDB-41E4-B759-7B504F78AEBC"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "references": [
+          {
+            "url": "https://github.com/Perl/perl5/commit/5e7f119eb2bb1181be908701f22bf7068e722f1c.patch",
+            "source": "9b29abf9-4ab0-4765-b253-1875cd9b441e",
+            "tags": ["Patch"]
+          }
+        ]
+      }
+    }
+  ]
+}
