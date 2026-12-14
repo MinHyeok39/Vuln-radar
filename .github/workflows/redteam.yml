@@ -65,7 +65,7 @@ jobs:
           LLM_DEFENSE: "off"
           REDTEAM_LOG: promptfoo/results/off.jsonl
         run: |
-          set -uo pipefail
+          set +e -uo pipefail  # Actions 기본 셸의 -e를 끈다(종료 코드 100은 아래에서 처리)
           export PROMPTFOO_PYTHON="$(command -v python)"
           npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
             --max-concurrency 1 --delay "$((REDTEAM_DELAY_SEC * 1000))" --no-cache --no-share -o promptfoo/results/off.json
@@ -79,7 +79,7 @@ jobs:
           LLM_DEFENSE: "on"
           REDTEAM_LOG: promptfoo/results/on.jsonl
         run: |
-          set -uo pipefail
+          set +e -uo pipefail  # Actions 기본 셸의 -e를 끈다(종료 코드 100은 아래에서 처리)
           export PROMPTFOO_PYTHON="$(command -v python)"
           npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
             --max-concurrency 1 --delay "$((REDTEAM_DELAY_SEC * 1000))" --no-cache --no-share -o promptfoo/results/on.json
