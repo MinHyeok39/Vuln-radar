@@ -49,13 +49,16 @@ def test_dashboard_v2_has_groups_and_feeds(tmp_path, world, slack):
     }
 
 
-def test_runs_v2_records_confirmed_count(tmp_path, world, slack):
+def test_runs_v3_records_cumulative_counts(tmp_path, world, slack):
     assert _run(tmp_path) == 0
     runs = _read(tmp_path, "runs.json")
-    assert runs["version"] == 2
+    assert runs["version"] == 3 and _read(tmp_path, "dashboard.json")["version"] == 2
     run = runs["runs"][-1]
-    board = _read(tmp_path, "dashboard.json")
-    assert run["confirmed"] == sum(1 for i in board["items"] if i["status"] == "confirmed") == 2
+    state = _read(tmp_path, "state.json")
+    entries = [e for assets in state["entries"].values() for e in assets.values()]
+    assert run["records"] == len(entries) == 4
+    assert run["records_confirmed"] == sum(e["status"] == "confirmed" for e in entries) == 2
+    assert run["confirmed"] == 2 and run["matches"] == 4
 
 
 def test_schedule_summary_lists_recent_slots_and_next_slot():
@@ -78,9 +81,82 @@ def test_schedule_summary_next_slot_when_now_is_exactly_on_slot():
     assert summary["slots"] == ["2026-12-14T12:17:00+00:00"] and summary["next_slot"] == "2026-12-14T15:17:00+00:00"
 
 
-# ---------------------------------------------------------------- 초기값 복원
+# ---------------------------------------------------------------- 시기별 cron(실제 운영 기록과 같은 상황)
 
 OLD_CRON = "0 0,6,12,18 * * *"
+NEW_CRON = "17 */3 * * *"
+PERIODS = [{"crons": [OLD_CRON], "since": "2026-12-11T06:11:08+00:00"},   # 8f2af3d
+           {"crons": [NEW_CRON], "since": "2026-12-14T00:43:32+00:00"}]   # 43aab6d
+
+
+def _record(number, trigger, started, schedule=None):
+    at = datetime.fromisoformat(started)
+    return RunRecord(started_at=at, trigger=trigger, number=number, schedule=schedule).to_dict()
+
+
+def _real_runs():
+    return [
+        _record(1, "manual", "2026-12-11T07:00:46+00:00"),
+        _record(3, "manual", "2026-12-11T07:13:07+00:00"),
+        _record(4, "schedule", "2026-12-12T04:44:14+00:00", OLD_CRON),
+        _record(5, "schedule", "2026-12-12T21:14:29+00:00", OLD_CRON),
+        _record(6, "schedule", "2026-12-13T10:42:01+00:00", OLD_CRON),
+        _record(7, "manual", "2026-12-14T00:47:35+00:00"),   # 수동: 예약으로 세면 안 된다
+    ]
+
+
+def test_schedule_summary_by_cron_period_matches_operations():
+    now = datetime(2026, 12, 14, 2, 41, tzinfo=UTC)
+    summary = schedule_summary(_real_runs(), now, PERIODS)
+    # 예정: 12/12 00:00 ~ 12/14 00:00(이전 cron 9회), 12/14 00:43 이후 새 cron은 아직 없음(03:17 전)
+    assert summary["expected"] == 9 and summary["observed"] == 3 and summary["missed"] == 6
+    assert summary["average_delay_seconds"] == round((17054 + 11669 + 16921) / 3)  # 4시간 13분
+    assert summary["max_delay_seconds"] == 17054
+    assert summary["next_slot"] == "2026-12-14T03:17:00+00:00"  # 12:17 KST
+    assert summary["schedule"] == NEW_CRON and summary["periods"] == PERIODS
+    assert summary["missed_slots"][-1] == "2026-12-14T00:00:00+00:00"
+
+    later = schedule_summary(_real_runs() + [_record(8, "schedule", "2026-12-14T03:40:00+00:00", NEW_CRON)],
+                             datetime(2026, 12, 14, 4, 0, tzinfo=UTC), PERIODS)
+    assert (later["expected"], later["observed"], later["missed"]) == (10, 4, 6)
+    assert later["next_slot"] == "2026-12-14T06:17:00+00:00"
+
+
+def test_unknown_runs_are_left_out_of_schedule_statistics():
+    unknown = {**_record(None, "manual", "2026-12-13T12:30:00+00:00"), "trigger": "unknown"}
+    with_unknown = schedule_summary(_real_runs() + [unknown], datetime(2026, 12, 14, 2, 41, tzinfo=UTC), PERIODS)
+    assert with_unknown == schedule_summary(_real_runs(), datetime(2026, 12, 14, 2, 41, tzinfo=UTC), PERIODS)
+
+
+def test_append_run_keeps_periods_and_history(tmp_path):
+    path = tmp_path / "runs.json"
+    path.write_text(json.dumps({"version": 3, "history": {"source": "actions_api", "rebuilt_at": "x"},
+                                "schedule_periods": PERIODS, "runs": _real_runs()}), encoding="utf-8")
+    at = datetime(2026, 12, 14, 3, 40, tzinfo=UTC)
+    data = append_run(path, RunRecord(started_at=at, trigger="schedule", schedule=NEW_CRON, number=8), now=at)
+    assert data["schedule_periods"] == PERIODS and data["history"]["source"] == "actions_api"
+    assert data["schedule_summary"]["observed"] == 4 and [r["number"] for r in data["runs"]][-1] == 8
+
+
+def test_periods_from_history_and_current_repo():
+    t = datetime(2026, 12, 11, tzinfo=UTC)
+    history = [(t, [OLD_CRON]), (t + timedelta(hours=1), [OLD_CRON]), (t + timedelta(days=3), [NEW_CRON]),
+               (t + timedelta(days=4), [])]
+    assert backfill.periods_from_history(history) == [
+        {"crons": [OLD_CRON], "since": t.isoformat()}, {"crons": [NEW_CRON], "since": (t + timedelta(days=3)).isoformat()}]
+    try:
+        shallow = backfill._git("rev-parse", "--is-shallow-repository").strip() == "true"
+        periods = backfill._git_periods("HEAD")
+    except Exception:  # git이 없는 환경
+        pytest.skip("git 기록 없음")
+    if shallow:
+        pytest.skip("얕은 clone")
+    assert [p["crons"] for p in periods] == [[OLD_CRON], [NEW_CRON]]
+    assert periods[1]["since"] == "2026-12-14T00:43:32+00:00"  # 43aab6d 커밋 시각(09:43 KST)
+
+
+# ---------------------------------------------------------------- 실행 목록 다시 만들기
+
 WORKFLOW = f"on:\n  schedule:\n    - cron: \"{OLD_CRON}\"\n  workflow_dispatch:\n"
 
 
@@ -126,88 +202,115 @@ def _history():
     return runs, commits
 
 
-def test_restore_runs_from_actions_and_bot_state():
+def _by_number(rows):
+    return {row["number"]: row for row in rows}
+
+
+def test_from_actions_uses_event_for_trigger_and_bot_state_for_counts():
     runs, commits = _history()
-    restored = backfill.restore_runs(runs, commits, lambda sha: backfill.crons_in_workflow(WORKFLOW),
-                                     current_run_id=7, before=None, known_numbers=set())
-    assert [r["number"] for r in restored] == [1, 3, 4, 5]
-    first, failed, scheduled, cancelled = restored
+    rows = backfill.from_actions(runs, commits, lambda sha: backfill.crons_in_workflow(WORKFLOW), [],
+                                 current_run_id=7)
+    assert sorted(_by_number(rows)) == [1, 3, 4, 5]
+    first, failed, scheduled, cancelled = (_by_number(rows)[n] for n in (1, 3, 4, 5))
     assert first["trigger"] == "manual" and first["baseline"] is True and first["matches"] == 2
     assert first["confirmed"] == 1 and first["new_matches"] == 2 and first["alerts_sent"] == 0
+    assert (first["records"], first["records_confirmed"]) == (2, 1)
     assert failed["result"] == "failure" and failed["error"] == "Actions 기록에서 복원: failure"
     assert failed["matches"] is None and failed["collected"] == {"kev": None, "nvd": None, "requeried": None}
     assert scheduled["schedule"] == OLD_CRON and scheduled["scheduled_for"] == "2026-12-12T00:00:00+00:00"
     assert scheduled["delay_seconds"] == 4 * 3600 + 40 * 60
-    # 그 실행에서 매칭된 쌍만 센다(CVE-2는 기록에만 남음): 진입점의 matches와 같은 뜻
-    assert (scheduled["matches"], scheduled["confirmed"], scheduled["new_matches"], scheduled["alerts_sent"]) == (
-        2, 2, 1, 1)
+    # matches는 그 실행에서 매칭된 쌍(진입점과 같은 뜻), records는 누적 기록 수
+    assert (scheduled["matches"], scheduled["confirmed"], scheduled["records"], scheduled["records_confirmed"]) == (
+        2, 2, 3, 2)
+    assert (scheduled["new_matches"], scheduled["alerts_sent"]) == (1, 1)
     assert cancelled["result"] == "failure" and cancelled["scheduled_for"] == "2026-12-13T06:00:00+00:00"
 
 
-def test_restore_only_runs_older_than_existing_and_not_known():
+def test_from_actions_keeps_recorded_rows_but_trusts_api_event():
     runs, commits = _history()
-    restored = backfill.restore_runs(runs, commits, lambda sha: [OLD_CRON], current_run_id=None,
-                                     before=T1, known_numbers={1})
-    assert [r["number"] for r in restored] == [3]
+    wrong = {**_record(4, "schedule", T1.isoformat(), OLD_CRON), "matches": 99,   # 진입점이 쓴 줄(수치 유지)
+             "finished_at": (T1 + timedelta(minutes=5)).isoformat()}
+    guessed = {**_record(1, "schedule", T0.isoformat(), OLD_CRON)}                # 잘못 짐작한 방식 → 수동
+    unknown = {**_record(None, "manual", (T1 + timedelta(hours=3)).isoformat()), "trigger": "unknown"}
+    old_unknown = {**_record(None, "manual", (T0 - timedelta(days=30)).isoformat()), "trigger": "unknown"}
+    local = _record(None, "local", (T2 - timedelta(hours=5)).isoformat())
+    rows = backfill.from_actions(runs, commits, lambda sha: [OLD_CRON], [wrong, guessed, unknown, old_unknown, local],
+                                 current_run_id=7)
+    numbered = _by_number([r for r in rows if r["number"] is not None])
+    assert numbered[4]["matches"] == 99 and numbered[4]["trigger"] == "schedule" and numbered[4]["records"] == 3
+    assert numbered[1]["trigger"] == "manual" and numbered[1]["scheduled_for"] is None
+    assert numbered[1]["delay_seconds"] is None and numbered[1]["schedule"] is None
+    others = [r["trigger"] for r in rows if r["number"] is None]
+    assert sorted(others) == ["local", "unknown"]  # API 기간 안의 "알 수 없음"은 빠지고 그보다 오래된 것은 남음
 
 
-def test_merge_prepends_and_recomputes_summary(tmp_path):
-    path = tmp_path / "runs.json"
-    later = datetime(2026, 12, 14, 3, 30, tzinfo=UTC)
-    append_run(path, RunRecord(started_at=later, trigger="schedule", schedule="17 */3 * * *", number=9), now=later)
+def test_from_bot_state_marks_unknown_and_keeps_recorded_rows():
+    _, commits = _history()
+    recorded = _record(4, "schedule", T1.isoformat(), OLD_CRON)
+    recorded["finished_at"] = (T1 + timedelta(minutes=5)).isoformat()
+    rows = backfill.from_bot_state(commits, [recorded])
+    assert len(rows) == 2
+    unknown = next(r for r in rows if r["trigger"] == "unknown")
+    assert unknown["number"] is None and unknown["scheduled_for"] is None and unknown["delay_seconds"] is None
+    assert unknown["started_at"] == T0.isoformat() and unknown["records"] == 2
+    kept = next(r for r in rows if r["number"] == 4)
+    assert kept["records"] == 3 and kept["trigger"] == "schedule"
+    summary = schedule_summary(rows, T2, PERIODS)
+    assert summary["observed"] == 1  # 알 수 없음은 예약으로 세지 않는다
+
+
+def _cli(tmp_path, monkeypatch, actions):
     runs, commits = _history()
-    restored = backfill.restore_runs(runs, commits, lambda sha: [OLD_CRON], current_run_id=7, before=later,
-                                     known_numbers={9})
-    data = backfill.merge(path, restored, later)
-    assert [r["number"] for r in data["runs"]] == [1, 3, 4, 5, 9] and data["version"] == 2
-    assert data["schedule_summary"]["schedule"] == "17 */3 * * *"  # 가장 최근 cron 기준
-    assert backfill.merge(path, [], later) is None
-
-
-def test_backfill_cli_does_nothing_without_older_runs(tmp_path, monkeypatch, capsys):
-    path = tmp_path / "runs.json"
-    append_run(path, RunRecord(started_at=T0, trigger="manual", number=1), now=T0)
-    listing = tmp_path / "api.json"
-    listing.write_text(json.dumps({"workflow_runs": [_api_run(1, 1, "workflow_dispatch", T0)]}), encoding="utf-8")
-
-    def no_git(*args):
-        raise AssertionError("git must not run")
-
-    monkeypatch.setattr(backfill, "_git", no_git)
-    before = path.read_text(encoding="utf-8")
-    assert backfill.main(["--runs", str(path), "--actions", str(listing), "--fetch"]) == 0
-    assert path.read_text(encoding="utf-8") == before and "앞선 실행 없음" in capsys.readouterr().out
-
-
-def test_backfill_cli_skips_when_only_manual_successes_remain(tmp_path, monkeypatch, capsys):
-    path = tmp_path / "runs.json"
-    append_run(path, RunRecord(started_at=T1, trigger="manual", number=4), now=T1)
-    listing = tmp_path / "api.json"
-    listing.write_text(json.dumps({"workflow_runs": [_api_run(2, 2, "workflow_dispatch", T0)]}), encoding="utf-8")
-    monkeypatch.setattr(backfill, "_git", lambda *a: (_ for _ in ()).throw(AssertionError("git must not run")))
-    assert backfill.main(["--runs", str(path), "--actions", str(listing), "--fetch"]) == 0
-    assert "앞선 실행 없음" in capsys.readouterr().out
-
-
-def test_backfill_cli_restores_with_git(tmp_path, monkeypatch, capsys):
-    path = tmp_path / "runs.json"
-    late = T2 + timedelta(hours=2)
-    append_run(path, RunRecord(started_at=late, trigger="schedule", schedule="17 */3 * * *", number=7), now=late)
-    runs, commits = _history()
-    listing = tmp_path / "api.json"
-    listing.write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
-    monkeypatch.setattr(backfill, "_git", lambda *a: "false\n")  # 얕은 clone 아님
+    calls = []
+    monkeypatch.setattr(backfill, "_fetch_full", lambda branch: calls.append(branch))
     monkeypatch.setattr(backfill, "_git_commits", lambda ref: commits)
     monkeypatch.setattr(backfill, "_git_crons", lambda sha: [OLD_CRON])
-    assert backfill.main(["--runs", str(path), "--actions", str(listing), "--current-run-id", "99", "--fetch"]) == 0
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert [r["number"] for r in data["runs"]] == [1, 3, 4, 5, 7]
-    assert "실행 4건" in capsys.readouterr().out
+    monkeypatch.setattr(backfill, "_git_periods", lambda ref: PERIODS)
+    listing = tmp_path / "api.json"
+    if actions:
+        listing.write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
+    elif listing.exists():
+        listing.unlink()
+    path = tmp_path / "runs.json"
+    assert backfill.main(["--runs", str(path), "--actions", str(listing), "--current-run-id", "7", "--fetch"]) == 0
+    return json.loads(path.read_text(encoding="utf-8")), calls
+
+
+def test_cli_rebuilds_old_runs_json_once_from_api(tmp_path, monkeypatch):
+    path = tmp_path / "runs.json"
+    late = T2 + timedelta(hours=3)
+    append_run(path, RunRecord(started_at=late, trigger="schedule", schedule=NEW_CRON, number=9), now=late)
+    old = json.loads(path.read_text(encoding="utf-8"))
+    old.update(version=1, history=None)  # 이전 형식(12:17 실행이 쓴 runs.json)
+    path.write_text(json.dumps(old), encoding="utf-8")
+
+    data, calls = _cli(tmp_path, monkeypatch, actions=True)
+    assert data["version"] == 3 and data["history"]["source"] == "actions_api" and calls == ["main", "bot-state"]
+    assert [r["number"] for r in data["runs"]] == [1, 3, 4, 5, 9] and data["schedule_periods"] == PERIODS
+
+    data["runs"][0]["matches"] = 12345  # 다시 만들지 않는다(이미 API로 만듦)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    again, calls = _cli(tmp_path, monkeypatch, actions=True)
+    assert again["runs"][0]["matches"] == 12345 and calls == ["main"]
+
+
+def test_cli_falls_back_to_bot_state_then_retries_api(tmp_path, monkeypatch, capsys):
+    data, _ = _cli(tmp_path, monkeypatch, actions=False)
+    assert data["history"]["source"] == "bot_state"
+    assert [r["trigger"] for r in data["runs"]] == ["unknown", "unknown"]
+    assert data["schedule_summary"]["observed"] == 0 and data["schedule_summary"]["average_delay_seconds"] is None
+    assert "다음 실행에서 다시 시도" in capsys.readouterr().out
+
+    data, _ = _cli(tmp_path, monkeypatch, actions=False)  # 여전히 API 없음: 그대로
+    assert data["history"]["source"] == "bot_state" and len(data["runs"]) == 2
+    data, _ = _cli(tmp_path, monkeypatch, actions=True)   # API가 되면 다시 만든다
+    assert data["history"]["source"] == "actions_api"
+    assert [r["trigger"] for r in data["runs"]] == ["manual", "manual", "schedule", "schedule"]
 
 
 def test_crons_in_workflow_reads_current_scan_yml():
     text = (ROOT / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8")
-    assert backfill.crons_in_workflow(text) == ["17 */3 * * *"]
+    assert backfill.crons_in_workflow(text) == [NEW_CRON]
     assert backfill.crons_in_workflow("not: [valid") == []
 
 
@@ -221,9 +324,12 @@ def test_scan_workflow_permissions_and_restore_step():
     assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
     assert deploy["needs"] == "scan" and deploy["continue-on-error"] is True and "dry_run" in deploy["if"]
     names = [s.get("name") for s in scan["steps"]]
-    restore = scan["steps"][names.index("Restore earlier runs into runs.json")]
-    assert restore["continue-on-error"] is True and "dry_run" in restore["if"]
-    assert names.index("Restore earlier runs into runs.json") < names.index("Scan and notify")
+    history = scan["steps"][names.index("Update run history")]
+    assert history["continue-on-error"] is True and "dry_run" in history["if"]
+    assert history["env"]["GH_TOKEN"] == "${{ github.token }}" and "actions/workflows/scan.yml/runs" in history["run"]
+    assert names.index("Update run history") < names.index("Scan and notify")
+    assert all("GH_TOKEN" not in (s.get("env") or {}) for s in scan["steps"] if s is not history)
+    assert "actions" not in deploy["permissions"]
     assemble = next(s for s in deploy["steps"] if s.get("name") == "Assemble site")
     assert "rm -rf _site/data/sample" in assemble["run"]
     assert "llm_cache" not in assemble["run"] and "state.json" not in assemble["run"]

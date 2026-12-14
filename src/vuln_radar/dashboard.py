@@ -9,6 +9,12 @@ dashboard.json의 항목은 "기록된 (CVE, 자산) 전체 + 이번 실행 매�
 
 형식 version 2(1에서 필드만 추가): 자산 group, dashboard.json feeds(이번 실행 수집 범위·건수),
 runs.json runs[].confirmed(실행별 확정 매칭 수), schedule_summary.slots(최근 30일 예약 시각, 최대 240)·next_slot.
+runs.json 형식 version 3(dashboard.json은 2 그대로):
+- runs[].records·records_confirmed: 실행이 끝났을 때의 누적 기록 수(state 항목 수)와 그중 확정. 추이는 이 값으로 그린다.
+- runs[].trigger "unknown": Actions 기록 없이 bot-state로만 복원해 예약/수동을 알 수 없는 실행. 지연 통계에서 뺀다.
+- schedule_periods: 시기별 cron([{crons, since}], since는 scan.yml이 그 cron으로 바뀐 커밋 시각). 누락은 시기별
+  cron으로 세고, 다음 실행은 마지막 시기(지금 scan.yml)의 cron으로 계산한다. schedule_summary.periods로도 보여 준다.
+- history: 실행 목록의 출처({"source": "actions_api"|"bot_state", "rebuilt_at"}). backfill.py가 쓴다.
 """
 
 from __future__ import annotations
@@ -28,13 +34,15 @@ from .state import AlertState
 DASHBOARD_FILE = "dashboard.json"
 RUNS_FILE = "runs.json"
 RUNS_LIMIT = 200
-DATA_VERSION = 2
+DASHBOARD_VERSION = 2
+RUNS_VERSION = 3
 SLOTS_DAYS = 30
 SLOTS_LIMIT = 240
 
 TRIGGER_SCHEDULE = "schedule"
 TRIGGER_MANUAL = "manual"
 TRIGGER_LOCAL = "local"
+TRIGGER_UNKNOWN = "unknown"  # 복원한 실행 중 예약/수동을 알 수 없는 것(진입점은 쓰지 않는다)
 TRIGGERS = (TRIGGER_SCHEDULE, TRIGGER_MANUAL, TRIGGER_LOCAL)
 
 RESULT_SUCCESS = "success"
@@ -188,6 +196,8 @@ class RunRecord:
     requeried: int | None = None
     matches: int | None = None
     confirmed: int | None = None
+    records: int | None = None  # 실행이 끝났을 때 state 항목 수(누적)
+    records_confirmed: int | None = None
     new_matches: int | None = None
     realerts: int | None = None
     alerts: int | None = None
@@ -221,6 +231,8 @@ class RunRecord:
             "collected": {"kev": self.kev, "nvd": self.nvd, "requeried": self.requeried},
             "matches": self.matches,
             "confirmed": self.confirmed,
+            "records": self.records,
+            "records_confirmed": self.records_confirmed,
             "new_matches": self.new_matches,
             "realerts": self.realerts,
             "alerts": self.alerts,
@@ -232,28 +244,74 @@ class RunRecord:
         }
 
 
-def schedule_summary(runs: list[dict[str, Any]], now: datetime) -> dict[str, Any] | None:
-    """가장 최근 cron 기준 예약 실행 누락과 평균 지연. 첫 예약 실행의 예정 시각부터 now까지 센다."""
-    scheduled = [run for run in runs if run.get("trigger") == TRIGGER_SCHEDULE and run.get("scheduled_for")]
-    if not scheduled:
+def _parse(text: Any) -> datetime | None:
+    if not isinstance(text, str) or not text:
         return None
-    cron_text = scheduled[-1]["schedule"]
-    same = [run for run in scheduled if run.get("schedule") == cron_text]
     try:
-        cron = Cron.parse(cron_text)
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(UTC)
     except ValueError:
         return None
-    first = min(datetime.fromisoformat(run["scheduled_for"]) for run in same)
-    expected = cron.slots(first, now)
-    observed = {datetime.fromisoformat(run["scheduled_for"]) for run in same}
-    missed = [slot for slot in expected if slot not in observed]
-    delays = [run["delay_seconds"] for run in same if isinstance(run.get("delay_seconds"), int)]
-    window = [slot for slot in expected if slot >= now - timedelta(days=SLOTS_DAYS)][-SLOTS_LIMIT:]
-    upcoming = cron.slots(now + timedelta(minutes=1), now + timedelta(days=8))
+
+
+def clean_periods(periods: Any) -> list[dict[str, Any]]:
+    """schedule_periods 검사: cron을 읽을 수 있고 since가 시각인 것만, since 순."""
+    found = []
+    for period in periods if isinstance(periods, list) else []:
+        if not isinstance(period, dict):
+            continue
+        since = _parse(period.get("since"))
+        crons = [c for c in period.get("crons") or [] if isinstance(c, str)]
+        try:
+            for cron in crons:
+                Cron.parse(cron)
+        except ValueError:
+            continue
+        if since is not None and crons:
+            found.append({"crons": crons, "since": _time(since)})
+    return sorted(found, key=lambda period: period["since"])
+
+
+def _periods_from_runs(scheduled: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """시기 정보가 없을 때: 실행 기록의 cron이 바뀐 첫 예정 시각을 경계로 본다."""
+    periods: list[dict[str, Any]] = []
+    for run in sorted(scheduled, key=lambda r: r["scheduled_for"]):
+        cron = run.get("schedule")
+        if cron and (not periods or periods[-1]["crons"] != [cron]):
+            periods.append({"crons": [cron], "since": run["scheduled_for"]})
+    return clean_periods(periods)
+
+
+def schedule_summary(runs: list[dict[str, Any]], now: datetime,
+                     periods: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """예약 실행 누락과 지연. 첫 예약 실행의 예정 시각부터 now까지, 시기별 cron의 예정 시각을 센다.
+
+    지연 통계는 trigger가 schedule인 실행만 쓴다(수동·알 수 없음 제외). 다음 실행은 마지막 시기의 cron.
+    """
+    scheduled = [run for run in runs if run.get("trigger") == TRIGGER_SCHEDULE and _parse(run.get("scheduled_for"))]
+    periods = clean_periods(periods) or _periods_from_runs(scheduled)
+    if not periods:
+        return None
+    starts = [_parse(run["scheduled_for"]) for run in scheduled]
+    first = min(starts) if starts else None
+    expected: set[datetime] = set()
+    if first is not None:
+        for index, period in enumerate(periods):
+            since = max(_parse(period["since"]), first)
+            until = _parse(periods[index + 1]["since"]) - timedelta(seconds=1) if index + 1 < len(periods) else now
+            for cron in period["crons"]:
+                expected.update(Cron.parse(cron).slots(since, until))
+    ordered = sorted(expected)
+    observed = {_parse(run["scheduled_for"]) for run in scheduled}
+    missed = [slot for slot in ordered if slot not in observed]
+    delays = [run["delay_seconds"] for run in scheduled if isinstance(run.get("delay_seconds"), int)]
+    window = [slot for slot in ordered if slot >= now - timedelta(days=SLOTS_DAYS)][-SLOTS_LIMIT:]
+    upcoming = sorted(slot for cron in periods[-1]["crons"]
+                      for slot in Cron.parse(cron).slots(now + timedelta(minutes=1), now + timedelta(days=8))[:1])
     return {
-        "schedule": cron_text,
+        "schedule": " | ".join(periods[-1]["crons"]),
+        "periods": periods,
         "since": _time(first),
-        "expected": len(expected),
+        "expected": len(ordered),
         "observed": len(observed),
         "missed": len(missed),
         "missed_slots": [_time(slot) for slot in missed[-20:]],
@@ -264,19 +322,30 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime) -> dict[str, Any
     }
 
 
-def append_run(path: Path, record: RunRecord, *, now: datetime) -> dict[str, Any]:
-    """runs.json에 한 줄 덧붙이고(최근 200회만) 예약 요약을 다시 계산한다."""
-    previous = _read_json(path)
-    runs = previous.get("runs", []) if isinstance(previous, dict) else []
-    runs = [run for run in runs if isinstance(run, dict)]
-    runs.append(record.to_dict())
+def runs_document(runs: list[dict[str, Any]], now: datetime, *, periods: Any = None,
+                  history: Any = None) -> dict[str, Any]:
+    """runs.json 전체. 실행은 시작 시각 순으로 최근 200회."""
+    runs = sorted((run for run in runs if isinstance(run, dict)), key=lambda run: str(run.get("started_at") or ""))
     runs = runs[-RUNS_LIMIT:]
-    data = {
-        "version": DATA_VERSION,
+    periods = clean_periods(periods)
+    return {
+        "version": RUNS_VERSION,
         "generated_at": _time(now),
-        "schedule_summary": schedule_summary(runs, now),
+        "history": history if isinstance(history, dict) else None,
+        "schedule_periods": periods,
+        "schedule_summary": schedule_summary(runs, now, periods),
         "runs": runs,
     }
+
+
+def append_run(path: Path, record: RunRecord, *, now: datetime) -> dict[str, Any]:
+    """runs.json에 한 줄 덧붙이고(최근 200회만) 예약 요약을 다시 계산한다. 시기별 cron과 출처는 그대로 둔다."""
+    previous = _read_json(path)
+    previous = previous if isinstance(previous, dict) else {}
+    runs = [run for run in previous.get("runs", []) if isinstance(run, dict)] if isinstance(
+        previous.get("runs"), list) else []
+    runs.append(record.to_dict())
+    data = runs_document(runs, now, periods=previous.get("schedule_periods"), history=previous.get("history"))
     _write_json(data, path)
     return data
 
@@ -360,7 +429,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         items[key] = item
 
     return {
-        "version": DATA_VERSION,
+        "version": DASHBOARD_VERSION,
         "generated_at": _time(data.now),
         "baseline_at": _time(data.state.baseline_at) if data.state else None,
         "nvd_collected_at": _time(data.state.nvd_collected_at) if data.state else None,

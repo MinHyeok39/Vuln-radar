@@ -4,6 +4,9 @@
 슬랙으로 알리는 봇. GitHub Actions가 3시간마다 17분에(UTC 0:17, 3:17, …, 21:17. 한국 시간도 0:17, 3:17, …, 21:17)
 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다. 정각은 예약 실행이 몰려 늦거나 빠지므로 피했다.
 
+- 대시보드: https://minhyeok39.github.io/vuln-radar/
+- `assets.yaml`의 자산 목록은 테스트용 가상 회사 자산이며 실제 기업 정보가 아님.
+
 ## 구조
 
 ```
@@ -82,12 +85,21 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
 - 데이터: 진입점이 기록을 저장할 때 bot-state에 `dashboard.json`(기록된 (CVE, 자산) 전체와 이번 실행 매칭)을,
   실행마다 `runs.json`(최근 200회, 예약 시각 대비 지연 포함)을 쓴다. dry-run은 쓰지 않는다.
   이번 실행에서 매칭되지 않은 기록(NVD 수정분에만 있던 CVE 등)은 직전 내용을 이어 쓰고 "이전 기록"으로 표시한다.
-  - 형식 version 2: 자산 `group`(endpoint/server/network, assets.yaml), dashboard.json `feeds`(KEV 건수,
-    NVD 조회 구간과 건수, 재조회 저장 건수), runs.json `runs[].confirmed`(확정 매칭 수)와
-    `schedule_summary.slots`(최근 30일 예약 시각)·`next_slot`(다음 예약 시각). 화면은 없는 필드를 "기록 없음"으로 보여 준다.
-  - runs.json 초기값: scan 작업이 실행 전에 runs.json보다 앞선 실행(#1~)을 Actions 실행 목록(`actions: read`)과
-    bot-state 커밋의 state.json으로 한 번 복원한다(`src/vuln_radar/backfill.py`). 수집 건수·재알림·메시지 수는 남아 있지
-    않아 비워 둔다. 기록 없이 성공한 수동 실행은 dry-run으로 보고 뺀다. 실패해도 스캔은 계속한다.
+  - 형식(dashboard.json version 2, runs.json version 3):
+    - 자산 `group`(endpoint/server/network, assets.yaml).
+    - dashboard.json `feeds`(KEV 건수, NVD 조회 구간과 건수, 재조회 저장 건수).
+    - runs.json `runs[]`: 실행별 매칭 수(`matches`, `confirmed`)와 실행이 끝났을 때의 누적 기록 수(`records`,
+      `records_confirmed`). 화면의 "전체 매칭" 추이선과 매칭 추이 차트는 누적 기록 수를 쓰고, 실행별 매칭 수는 실행 기록 표에만 쓴다.
+    - `schedule_periods`: 시기별 cron(scan.yml이 그 cron으로 바뀐 커밋 시각부터). 예약 누락은 시기별 cron으로 세고,
+      다음 실행은 지금 scan.yml의 cron으로 계산한다. `schedule_summary.slots`(최근 30일 예약 시각)·`next_slot`.
+    - 화면은 없는 필드를 "기록 없음"으로 보여 준다.
+  - 실행 목록(`src/vuln_radar/backfill.py`, scan 작업의 "Update run history" 단계):
+    - GitHub API(`actions/workflows/scan.yml/runs`)의 run_number, event, run_started_at을 기준으로 한 번 다시 만든다.
+      event로 예약/수동을 나누고, 수치는 그 실행이 남긴 bot-state 커밋의 state.json으로 채운다(수집 건수·재알림·메시지
+      수는 남아 있지 않아 비움). 기록 없이 성공한 수동 실행은 dry-run으로 보고 뺀다.
+    - API를 못 쓰면 bot-state 커밋으로만 만들고 방식은 "알 수 없음"(unknown)으로 두어 지연 통계에서 뺀다. 다음 실행에서
+      API로 다시 만든다.
+    - `GITHUB_TOKEN`과 `actions: read` 권한은 scan 작업의 이 단계에만 쓴다. 실패해도 스캔은 계속한다.
 - 배포: `scan.yml`의 deploy 작업이 `site/`(개발용 `site/data/sample` 제외)와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
   scan이 실패하면 건너뛴다. Pages를 켜기 전에는 deploy가 실패하지만 실행 전체는 실패로 표시하지 않는다.
   Pages 켜기: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.

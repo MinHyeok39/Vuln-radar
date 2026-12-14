@@ -16,7 +16,7 @@
   const STATUSES = ["confirmed", "review"];
   const STATUS_LABEL = { confirmed: "확정", review: "확인 필요" };
   const BASIS_LABEL = { cpe_range: "CPE 범위", cna_range: "CNA 범위", name_only: "이름 일치" };
-  const TRIGGER_LABEL = { schedule: "예약", manual: "수동", local: "로컬" };
+  const TRIGGER_LABEL = { schedule: "예약", manual: "수동", local: "로컬", unknown: "알 수 없음" };
   const GROUPS = ["endpoint", "server", "network"];
   const GROUP_LABEL = { endpoint: "엔드포인트", server: "서버", network: "네트워크" };
   const ROUTES = { overview: "개요", vulns: "취약점", assets: "자산", rules: "알림 규칙", llm: "LLM 보안" };
@@ -132,7 +132,7 @@
 
   function duration(seconds) {
     if (!isNum(seconds)) return "–";
-    const minutes = Math.round(seconds / 60);
+    const minutes = Math.floor(seconds / 60); // 초는 버린다(4시간 13분 35초 → 4시간 13분)
     if (Math.abs(minutes) < 60) return `${minutes}분`;
     return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
   }
@@ -429,10 +429,10 @@
   function matchesSpark() {
     const [t0, t1] = periodRange();
     const points = runList()
-      .map((run) => [toTime(run.started_at), run.matches])
+      .map((run) => [toTime(run.started_at), run.records])  // 누적 기록 수(실행별 매칭 수는 실행 기록 표에만)
       .filter(([time, value]) => time !== null && isNum(value) && time >= t0 && time <= t1)
       .sort((a, b) => a[0] - b[0]);
-    if (!points.length) return el("div", {}, miniEmpty(), caption(`실행별 매칭 · 최근 ${state.period}일`));
+    if (!points.length) return el("div", {}, miniEmpty(), caption(`누적 기록 · 최근 ${state.period}일`));
     const values = points.map((point) => point[1]);
     let lo = Math.min(...values);
     let hi = Math.max(...values);
@@ -448,13 +448,13 @@
       ? `M0,${y(values[0])}H${W}`
       : values.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join("");
     const root = svg("svg", { class: "spark", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
-      "aria-label": `실행별 매칭 수 ${values.join(", ")}` });
+      "aria-label": `실행이 끝났을 때 누적 기록 수 ${values.join(", ")}` });
     const defs = svg("defs");
     const area = gradient(defs, COLOR.accent, COLOR.accent, true, 0.35, 0);
     root.append(defs,
       svg("path", { d: `${line}L${points.length === 1 ? W : x(points.length - 1)},${H}L0,${H}Z`, fill: area }),
       svg("path", { d: line, class: "spark-line", "vector-effect": "non-scaling-stroke" }));
-    return el("div", {}, root, caption(`실행 ${points.length}회 · ${fmt(values[0])} → ${fmt(values[values.length - 1])} · 최근 ${state.period}일`));
+    return el("div", {}, root, caption(`누적 기록 ${fmt(values[0])} → ${fmt(values[values.length - 1])} · 실행 ${points.length}회 · 최근 ${state.period}일`));
   }
 
   function ratioMeter(fraction, text) {
@@ -682,36 +682,41 @@
     const box = $("trend-body");
     const legend = $("trend-legend");
     $("trend-note").textContent = `최근 ${state.period}일 · 마우스를 올리면 값`;
-    const firsts = items().map((item) => toTime(item.first_seen)).filter((time) => time !== null).sort((a, b) => a - b);
-    const confirmedPoints = runList()
-      .map((run) => [toTime(run.started_at), run.confirmed])
+    // 누적 기록 수(runs[].records)와 그중 확정(records_confirmed). 실행별 매칭 수는 실행 기록 표에만 쓴다.
+    const stepPoints = (key) => runList()
+      .map((run) => [toTime(run.finished_at) ?? toTime(run.started_at), run[key]])
       .filter(([time, value]) => time !== null && isNum(value))
       .sort((a, b) => a[0] - b[0]);
+    const recordPoints = stepPoints("records");
+    const confirmedPoints = stepPoints("records_confirmed");
+    // records가 없는 이전 형식이면 기록의 처음 발견 시각으로 누적한다.
+    const firsts = recordPoints.length ? [] : items().map((item) => toTime(item.first_seen)).filter((time) => time !== null).sort((a, b) => a - b);
     legend.replaceChildren(
-      legendKey("누적 매칭", "k-line-accent"),
+      legendKey("누적 기록", "k-line-accent"),
       confirmedPoints.length ? legendKey("확정", "k-line-white") : legendKey(`확정: ${NONE}`, "k-none"),
       legendKey("운영 시작", "k-baseline"));
-    if (!state.board && !confirmedPoints.length) return box.replaceChildren(empty());
-    if (!firsts.length && !confirmedPoints.length) return box.replaceChildren(empty());
+    if (!recordPoints.length && !firsts.length && !confirmedPoints.length) return box.replaceChildren(empty());
 
     const [t0, t1] = periodRange();
     const W = chartWidth(box);
     const H = 230;
     const P = { l: 42, r: 14, t: 18, b: 26 };
-    const cumAt = (time) => upperBound(firsts, time);
-    const confirmedAt = (time) => {
+    const valueAt = (points, time) => {
       let value = null;
-      for (const [at, count] of confirmedPoints) {
+      for (const [at, count] of points) {
         if (at <= time) value = count;
         else break;
       }
       return value;
     };
+    const cumAt = (time) => (recordPoints.length ? valueAt(recordPoints, time) ?? 0 : upperBound(firsts, time));
+    const confirmedAt = (time) => valueAt(confirmedPoints, time);
+    const steps = recordPoints.length ? recordPoints.map((point) => point[0]) : firsts;
     const yTop = niceMax(Math.max(cumAt(t1), ...confirmedPoints.map((point) => point[1]), 1));
     const x = (time) => P.l + ((time - t0) / (t1 - t0)) * (W - P.l - P.r);
     const y = (value) => P.t + (1 - value / yTop) * (H - P.t - P.b);
     const root = svg("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
-      "aria-label": `매칭 추이 최근 ${state.period}일. 현재 누적 ${cumAt(t1)}건` });
+      "aria-label": `매칭 추이 최근 ${state.period}일. 현재 누적 기록 ${cumAt(t1)}건` });
     const defs = svg("defs");
     root.append(defs);
 
@@ -723,10 +728,10 @@
     }
     dayTicks(root, t0, t1, x, P.t, H - P.b);
 
-    if (firsts.length) {
+    if (steps.length) {
       let d = `M${x(t0).toFixed(1)},${y(cumAt(t0)).toFixed(1)}`;
       let previous = null;
-      for (const time of firsts) {
+      for (const time of steps) {
         if (time <= t0 || time > t1 || time === previous) continue;
         previous = time;
         d += `H${x(time).toFixed(1)}V${y(cumAt(time)).toFixed(1)}`;
@@ -774,7 +779,7 @@
       const confirmed = confirmedAt(time);
       showTip(event.clientX, event.clientY, [
         `${kst(time)} KST`,
-        `누적 매칭 ${fmt(cumAt(time))}건`,
+        `누적 기록 ${fmt(cumAt(time))}건`,
         `확정 ${confirmed === null ? NONE : fmt(confirmed) + "건"}`,
       ]);
     });
@@ -839,7 +844,13 @@
       return box.replaceChildren(empty());
     }
     const s = summary() || {};
-    cron.textContent = s.schedule ? `cron ${str(s.schedule)} (UTC) · 최근 ${state.period}일` : `최근 ${state.period}일`;
+    const periods = (Array.isArray(s.periods) ? s.periods : []).filter((p) => p && Array.isArray(p.crons) && toTime(p.since) !== null);
+    if (periods.length > 1) {
+      cron.textContent = "cron(UTC) " + periods.map((p) => `${p.crons.map(str).join(", ")} (${kstShort(p.since)}부터)`).join(" → ") +
+        ` · 최근 ${state.period}일`;
+    } else {
+      cron.textContent = s.schedule ? `cron ${str(s.schedule)} (UTC) · 최근 ${state.period}일` : `최근 ${state.period}일`;
+    }
     const stat = (label, value, warn) => el("div", { cls: "stat" + (warn ? " warn" : "") },
       el("span", { cls: "stat-label", text: label }), el("span", { cls: "stat-value", text: value }));
     stats.replaceChildren(

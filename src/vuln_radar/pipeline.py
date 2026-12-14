@@ -476,6 +476,8 @@ def _execute(
         out(f"기록 저장 실패: {type(exc).__name__}")
         log.fail("기록 저장 실패")
         return 1
+    log.records = len(new_state.entries)
+    log.records_confirmed = sum(1 for entry in new_state.entries.values() if entry.level.status == MATCH_CONFIRMED)
     out(f"[전송] 메시지 {report.sent_messages}/{len(messages)}건, 알림 {len(delivered)}/{len(alerts)}건 기록")
 
     dashboard_path = Path(state_path).parent / DASHBOARD_FILE
