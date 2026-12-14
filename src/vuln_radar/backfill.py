@@ -7,8 +7,10 @@ scan.yml이 스캔 직전에 부른다(실패해도 스캔은 계속). 하는 �
    git에 없다).
 2. 실행 목록(history.source가 actions_api가 아니면 다시 만든다. 예: 이전 형식, 처음 배포, 이전에 API를 못 쓴 경우):
    - Actions API(GET .../actions/workflows/scan.yml/runs)의 run_number, event, run_started_at이 기준이다.
-     event로 예약(schedule)과 수동(workflow_dispatch)을 나눈다. runs.json에 이미 있는 실행(같은 번호)은 내용을 두고
-     방식만 API 값으로 맞춘다. 없는 실행은 그 실행이 만든 bot-state 커밋의 state.json으로 수치를 채운다.
+     event로 예약(schedule)과 수동(workflow_dispatch)을 나눈다. workflow_dispatch 중 실행 이름(display_title, scan.yml
+     run-name)이 "외부 예약 <예정 시각>"이면 외부 예약(external)으로 보고, 예정 시각을 진입점과 같은 검사
+     (dashboard.check_scheduled_for)로 확인해 지연을 계산한다. runs.json에 이미 있는 실행(같은 번호)은 내용을 두고
+     방식만 API 값으로 맞추되, 외부 예약으로 기록된 줄은 수동으로 덮어쓰지 않는다. 없는 실행은 그 실행이 만든 bot-state 커밋의 state.json으로 수치를 채운다.
      기록을 남기지 않은 성공한 수동 실행은 dry-run으로 보고 뺀다. 수집 건수·재알림·메시지 수는 남아 있지 않아 null.
    - API를 못 쓰면 bot-state 커밋마다 한 줄을 만들되 예약/수동을 알 수 없으므로 trigger를 unknown으로 두고
      번호·예정 시각·지연을 비운다(지연 통계에서 빠진다). 다음 실행에서 API로 다시 만든다.
@@ -35,18 +37,22 @@ from .dashboard import (
     DEFAULT_MISSED_GRACE_HOURS,
     RESULT_FAILURE,
     RESULT_SUCCESS,
+    TRIGGER_EXTERNAL,
     TRIGGER_MANUAL,
     TRIGGER_SCHEDULE,
     TRIGGER_UNKNOWN,
     _read_json,
     _time,
     _write_json,
+    check_scheduled_for,
     load_missed_grace_hours,
     runs_document,
     schedule_delay,
 )
 
 EVENTS = {"schedule": TRIGGER_SCHEDULE, "workflow_dispatch": TRIGGER_MANUAL}
+# scan.yml run-name이 외부 예약에 붙이는 표시(예: "scan · 외부 예약 2026-12-14T12:17:00Z")
+EXTERNAL_TITLE = re.compile(r"외부 예약(?: (\S{1,32}))?")
 COMMIT_GRACE = timedelta(minutes=3)  # 실행 종료 시각과 bot-state 커밋 시각의 차이 허용
 SOURCE_NOTE = "Actions 기록에서 복원"
 SOURCE_API = "actions_api"
@@ -131,6 +137,24 @@ def _row(*, number, trigger, schedule, slot, delay, started, finished, counts, r
     }
 
 
+def _api_trigger(run: dict, crons_for: Callable[[str], list[str]], started: datetime | None
+                 ) -> tuple[str | None, str | None, datetime | None, int | None]:
+    """Actions 실행 하나의 (방식, cron, 예정 시각, 지연). 외부 예약은 실행 이름의 예정 시각을 검사해 쓴다."""
+    trigger = EVENTS.get(run.get("event"))
+    if trigger is None or started is None:
+        return trigger, None, None, None
+    if trigger == TRIGGER_SCHEDULE:
+        return (trigger, *_best_slot(crons_for(run.get("head_sha") or ""), started))
+    title = run.get("display_title")
+    found = EXTERNAL_TITLE.search(title) if isinstance(title, str) else None
+    if found is None:
+        return TRIGGER_MANUAL, None, None, None
+    cron, slot, problem = check_scheduled_for(found.group(1) or "", started, crons_for(run.get("head_sha") or ""))
+    if problem is not None:
+        return TRIGGER_EXTERNAL, None, None, None
+    return TRIGGER_EXTERNAL, cron, slot, int((started - slot).total_seconds())
+
+
 def _best_slot(crons: list[str], started: datetime) -> tuple[str | None, datetime | None, int | None]:
     """여러 cron 중 시작 직전 예정 시각이 가장 늦은 것."""
     best = (None, None, None)
@@ -183,14 +207,15 @@ def from_actions(
     """Actions 실행 목록 기준으로 실행 기록을 다시 만든다(시작 순 정렬은 runs_document가 한다)."""
     index = _Commits(commits)
     known = {run["number"]: run for run in existing
-             if isinstance(run.get("number"), int) and run.get("trigger") in (TRIGGER_SCHEDULE, TRIGGER_MANUAL)}
+             if isinstance(run.get("number"), int)
+             and run.get("trigger") in (TRIGGER_SCHEDULE, TRIGGER_EXTERNAL, TRIGGER_MANUAL)}
     listed = [run for run in actions_runs if isinstance(run, dict)]
     starts = [_parse_time(r.get("run_started_at") or r.get("created_at")) for r in listed]
     earliest = min((s for s in starts if s is not None), default=None)
     rows, covered = [], set()
     for run in listed:
-        trigger = EVENTS.get(run.get("event"))
         started = _parse_time(run.get("run_started_at") or run.get("created_at"))
+        trigger, cron, slot, delay = _api_trigger(run, crons_for, started)
         finished = _parse_time(run.get("updated_at"))
         number = run.get("run_number")
         if (trigger is None or started is None or run.get("status") != "completed"
@@ -200,10 +225,13 @@ def from_actions(
         old = known.get(number)
         if old is not None:  # 진입점이 쓴 줄: 내용은 두고 방식만 API 값으로
             row = _fill_counts(dict(old), index)
-            if row.get("trigger") != trigger:
+            keep = row.get("trigger") == TRIGGER_EXTERNAL and run.get("event") == "workflow_dispatch"
+            if row.get("trigger") != trigger and not keep:  # 외부 예약 줄은 수동으로 덮어쓰지 않는다
                 row["trigger"] = trigger
                 if trigger == TRIGGER_MANUAL:
                     row.update(schedule=None, scheduled_for=None, delay_seconds=None)
+                elif trigger == TRIGGER_EXTERNAL:
+                    row.update(schedule=cron, scheduled_for=_time(slot), delay_seconds=delay)
                 else:
                     cron, slot, delay = _best_slot(crons_for(run.get("head_sha") or ""), _parse_time(row["started_at"]))
                     row.update(schedule=cron, scheduled_for=_time(slot), delay_seconds=delay)
@@ -211,10 +239,8 @@ def from_actions(
             continue
         made = index.made_by(started, finished)
         success = run.get("conclusion") == "success"
-        if trigger == TRIGGER_MANUAL and success and made is None:
+        if trigger in (TRIGGER_MANUAL, TRIGGER_EXTERNAL) and success and made is None:
             continue  # dry-run(기록을 쓰지 않는 실행)
-        cron, slot, delay = (_best_slot(crons_for(run.get("head_sha") or ""), started)
-                             if trigger == TRIGGER_SCHEDULE else (None, None, None))
         rows.append(_row(
             number=number, trigger=trigger, schedule=cron, slot=slot, delay=delay, started=started, finished=finished,
             counts=index.counts(made) if made is not None else _empty_counts(),

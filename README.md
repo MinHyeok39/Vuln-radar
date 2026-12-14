@@ -109,8 +109,31 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
 - 같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다.
 - 첫 실행(기록 없음)은 알리지 않고 현재 매칭 전체를 기준선으로 기록한 뒤 "기준선 N건 기록" 요약 한 건만 보낸다.
   NVD API 키가 없으면 첫 실행의 재조회(약 375건)에 40분쯤 걸린다. 첫 실행은 수동 실행(시간 제한 90분)으로 한다.
-- Actions 시간 제한: 정기 실행 30분, 수동 실행 90분. 스캔 단계는 5분 먼저 끊고, 그때까지의 결과는 bot-state에 저장한다.
+- Actions 시간 제한: 정기 실행·외부 예약 30분, 수동 실행 90분. 스캔 단계는 5분 먼저 끊고, 그때까지의 결과는 bot-state에 저장한다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1(Actions에서 빨간색). 전송이 중간에 실패하면 보낸 것까지만 기록한다.
+
+## 운영: 외부 예약 호출
+
+GitHub 예약 실행(`schedule`, cron `17 */3 * * *`)이 늦거나 빠지는 때가 있어(2026-12-13 19:42 #6 이후 한동안 멈춤),
+외부(Google Apps Script)가 예정 시각마다 같은 scan 워크플로를 `workflow_dispatch`로 부른다. GitHub cron은 그대로 둔다.
+
+- 호출: Apps Script 시간 트리거가 예정 시각(UTC 0:17, 3:17, …, 21:17)에
+  `POST https://api.github.com/repos/<소유자>/vuln-radar/actions/workflows/scan.yml/dispatches`를 보낸다.
+  본문은 `{"ref": "main", "inputs": {"source": "external", "scheduled_for": "2026-12-14T12:17:00Z"}}`이고,
+  `scheduled_for`에는 그 슬롯의 예정 시각(ISO 8601 UTC, 초 0)을 넣는다.
+- 기록: 실행 방식은 `external`(대시보드 "외부 예약")이다. 진입점이 `scheduled_for`를 검사해(형식, scan.yml cron의
+  예정 시각과 일치, 시작 시각보다 미래가 아님, 24시간 이내) 통과하면 그 예정 시각의 예약 실행으로 보고
+  지연 = 시작 시각 - 예정 시각으로 적는다. 어기면 경고 로그만 남기고 예정 시각·지연 없이 기록한다.
+  예정·실행·누락·지연 집계와 타임라인은 예약과 외부 예약을 합쳐 계산한다. 같은 예정 시각에 GitHub 예약 실행과
+  외부 예약이 둘 다 오면 먼저 시작한 것만 그 시각의 실행으로 센다(나머지는 `schedule_summary.duplicates`,
+  타임라인에는 마름모로 표시). 시간 제한은 정기 실행과 같은 30분이다.
+- 구분: 실행 이름(run-name)이 `scan · 외부 예약 <예정 시각>`이라, 실행 기록 복원(backfill.py)이 Actions API의
+  `display_title`로 외부 예약을 알아보고 수동으로 덮어쓰지 않는다.
+- 입력값은 워크플로 안에서 `env`로만 넘긴다(run 스크립트에 `${{ }}`로 직접 넣지 않는다).
+- 토큰: fine-grained personal access token. 저장소 접근은 이 저장소(vuln-radar) 하나만, 권한은 Actions 읽기·쓰기만
+  (Metadata 읽기는 자동 포함). 만료일을 반드시 둔다(예: 90일). 만료 전에 새로 만들어 바꾸고, 바꾸는 날을 달력에 적어 둔다.
+- 토큰 보관: Apps Script의 스크립트 속성(프로젝트 설정 → 스크립트 속성)에만 둔다. 코드·시트·로그·이 저장소에는
+  넣지 않고, 요청 실패 로그에도 응답 본문이나 헤더를 그대로 남기지 않는다.
 
 ## 웹 대시보드
 
@@ -149,8 +172,9 @@ LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, �
     - 화면은 없는 필드를 "기록 없음"으로 보여 준다.
   - 실행 목록(`src/vuln_radar/backfill.py`, scan 작업의 "Update run history" 단계):
     - GitHub API(`actions/workflows/scan.yml/runs`)의 run_number, event, run_started_at을 기준으로 한 번 다시 만든다.
-      event로 예약/수동을 나누고, 수치는 그 실행이 남긴 bot-state 커밋의 state.json으로 채운다(수집 건수·재알림·메시지
-      수는 남아 있지 않아 비움). 기록 없이 성공한 수동 실행은 dry-run으로 보고 뺀다.
+      event로 예약/수동을 나누고(workflow_dispatch 중 실행 이름이 "외부 예약 …"이면 외부 예약), 수치는 그 실행이 남긴
+      bot-state 커밋의 state.json으로 채운다(수집 건수·재알림·메시지 수는 남아 있지 않아 비움). 기록 없이 성공한
+      수동·외부 예약 실행은 dry-run으로 보고 뺀다. 외부 예약으로 기록된 줄은 수동으로 덮어쓰지 않는다.
     - API를 못 쓰면 bot-state 커밋으로만 만들고 방식은 "알 수 없음"(unknown)으로 두어 지연 통계에서 뺀다. 다음 실행에서
       API로 다시 만든다.
     - `GITHUB_TOKEN`과 `actions: read` 권한은 scan 작업의 이 단계에만 쓴다. 실패해도 스캔은 계속한다.

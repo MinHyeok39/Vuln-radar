@@ -18,6 +18,10 @@ runs.json 형식 version 3(dashboard.json은 2 그대로):
 - history: 실행 목록의 출처({"source": "actions_api"|"bot_state", "rebuilt_at"}). backfill.py가 쓴다.
 - schedule_summary.pending·pending_slots·grace_hours(필드 추가): 예약 실행이 없는 예정 시각 중 아직 유예 시간
   (config.yaml schedule.missed_grace_hours, 기본 6시간) 안인 것은 "대기", 지난 것만 "누락"(missed)으로 센다.
+- runs[].trigger "external"(값 추가): 외부(Apps Script)가 예정 시각마다 workflow_dispatch(source=external)로 부른
+  실행. 넘겨받은 예정 시각(scheduled_for)이 검사를 통과하면 그 시각의 예약 실행으로 보고 지연 = 시작 - 예정 시각.
+  예정 시각의 실행은 schedule과 external을 합쳐 세고, 같은 예정 시각에 둘 이상이면 먼저 시작한 것만 센다
+  (나머지 수는 schedule_summary.duplicates).
 dashboard.json 형식 version 3(2에서 필드만 추가):
 - excluded: 이번 실행에서 이름은 맞았지만 규칙에 따라 제외한 (CVE, 자산)과 사유(reason: models.EXCLUDE_*)·근거.
   items(확정·확인 필요)와 겹치지 않고, 확인 필요·전체 매칭 집계에 들어가지 않는다.
@@ -29,6 +33,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -56,8 +61,12 @@ MAX_MISSED_GRACE_HOURS = 48
 TRIGGER_SCHEDULE = "schedule"
 TRIGGER_MANUAL = "manual"
 TRIGGER_LOCAL = "local"
+TRIGGER_EXTERNAL = "external"  # 외부(Apps Script)가 예정 시각마다 workflow_dispatch로 부른 실행. 예약 실행으로 센다
 TRIGGER_UNKNOWN = "unknown"  # 복원한 실행 중 예약/수동을 알 수 없는 것(진입점은 쓰지 않는다)
-TRIGGERS = (TRIGGER_SCHEDULE, TRIGGER_MANUAL, TRIGGER_LOCAL)
+TRIGGERS = (TRIGGER_SCHEDULE, TRIGGER_EXTERNAL, TRIGGER_MANUAL, TRIGGER_LOCAL)
+SLOT_TRIGGERS = (TRIGGER_SCHEDULE, TRIGGER_EXTERNAL)  # 예정 시각의 실행으로 세는 방식
+EXTERNAL_MAX_AGE = timedelta(hours=24)  # 외부 호출이 넘긴 예정 시각은 시작 시각 기준 24시간 이내만 받는다
+_SCHEDULED_FOR = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|\+00:00)")
 
 RESULT_SUCCESS = "success"
 RESULT_FAILURE = "failure"
@@ -176,6 +185,40 @@ class Cron:
         return found[::-1]
 
 
+def check_scheduled_for(text: str | None, started_at: datetime, crons: list[str]
+                        ) -> tuple[str | None, datetime | None, str | None]:
+    """외부 호출이 넘긴 예정 시각을 검사한다. (맞는 cron, 예정 시각, 문제) 중 문제가 있으면 앞의 둘은 None.
+
+    조건: ISO 8601 UTC(끝이 Z 또는 +00:00, 초는 0), cron 예정 시각과 일치, 시작 시각보다 미래가 아님, 24시간 이내.
+    문제 문구에는 입력값을 넣지 않는다(외부 입력을 로그에 그대로 옮기지 않는다).
+    """
+    if not text:
+        return None, None, "예정 시각 없음"
+    if not isinstance(text, str) or len(text) > 32 or not _SCHEDULED_FOR.fullmatch(text):
+        return None, None, "형식이 ISO 8601 UTC(YYYY-MM-DDTHH:MM:00Z)가 아님"
+    try:
+        slot = datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(UTC)
+    except ValueError:
+        return None, None, "형식이 ISO 8601 UTC(YYYY-MM-DDTHH:MM:00Z)가 아님"
+    if slot.second or slot.microsecond:
+        return None, None, "초가 0이 아님"
+    matched = None
+    for cron in crons:
+        try:
+            if Cron.parse(cron).previous(slot) == slot:
+                matched = cron
+                break
+        except ValueError:
+            continue
+    if matched is None:
+        return None, None, "scan.yml cron의 예정 시각이 아님" if crons else "scan.yml cron을 읽지 못함"
+    if slot > started_at:
+        return None, None, "시작 시각보다 미래"
+    if started_at - slot > EXTERNAL_MAX_AGE:
+        return None, None, "24시간보다 오래됨"
+    return matched, slot, None
+
+
 def schedule_delay(schedule: str | None, started_at: datetime) -> tuple[datetime | None, int | None]:
     """예약 실행의 예정 시각(github.event.schedule 기준)과 지연(초). 계산할 수 없으면 (None, None).
 
@@ -204,6 +247,7 @@ class RunRecord:
     trigger: str = TRIGGER_LOCAL
     number: int | None = None
     schedule: str | None = None
+    scheduled_for: datetime | None = None  # 외부 예약만: 검사를 통과한 예정 시각(check_scheduled_for)
     finished_at: datetime | None = None
     kev: int | None = None
     nvd: int | None = None
@@ -224,16 +268,24 @@ class RunRecord:
     def __post_init__(self) -> None:
         if self.trigger not in TRIGGERS:
             raise ValueError(f"unknown trigger: {self.trigger!r}")
-        if self.trigger != TRIGGER_SCHEDULE:
+        if self.trigger not in SLOT_TRIGGERS:
+            self.schedule = None
+        if self.trigger != TRIGGER_EXTERNAL:
+            self.scheduled_for = None
+        elif self.scheduled_for is None:
             self.schedule = None
 
     def fail(self, stage: str) -> None:
         self.result, self.error = RESULT_FAILURE, stage
 
     def to_dict(self) -> dict[str, Any]:
-        scheduled_for, delay = (
-            schedule_delay(self.schedule, self.started_at) if self.trigger == TRIGGER_SCHEDULE else (None, None)
-        )
+        if self.trigger == TRIGGER_SCHEDULE:
+            scheduled_for, delay = schedule_delay(self.schedule, self.started_at)
+        elif self.trigger == TRIGGER_EXTERNAL and self.scheduled_for is not None:
+            scheduled_for = self.scheduled_for
+            delay = int((self.started_at - scheduled_for).total_seconds())
+        else:
+            scheduled_for, delay = None, None
         return {
             "number": self.number,
             "trigger": self.trigger,
@@ -285,6 +337,20 @@ def clean_periods(periods: Any) -> list[dict[str, Any]]:
     return sorted(found, key=lambda period: period["since"])
 
 
+def slot_runs(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """예정 시각마다 그 시각의 실행 하나(예약·외부 예약 중 먼저 시작한 것). 예정 시각 순."""
+    chosen: dict[datetime, dict[str, Any]] = {}
+    for run in runs:
+        slot = _parse(run.get("scheduled_for"))
+        if run.get("trigger") not in SLOT_TRIGGERS or slot is None:
+            continue
+        started = _parse(run.get("started_at")) or datetime.max.replace(tzinfo=UTC)
+        current = chosen.get(slot)
+        if current is None or started < (_parse(current.get("started_at")) or datetime.max.replace(tzinfo=UTC)):
+            chosen[slot] = run
+    return [chosen[slot] for slot in sorted(chosen)]
+
+
 def _periods_from_runs(scheduled: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """시기 정보가 없을 때: 실행 기록의 cron이 바뀐 첫 예정 시각을 경계로 본다."""
     periods: list[dict[str, Any]] = []
@@ -319,9 +385,13 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime,
 
     시기 정보가 없으면 실행 기록에서 cron별 첫 예정 시각을 시기 시작으로 쓴다. 커밋 시각과 push 시각 사이가 길면
     push 전 예정 시각이 누락으로 잡힐 수 있다(git에는 push 시각이 없다). summary.since는 첫 예정 시각(집계 시작).
-    지연 통계는 trigger가 schedule인 실행만 쓴다(수동·알 수 없음 제외). 다음 실행은 마지막 시기의 cron.
+    예정 시각의 실행은 예약(schedule)과 외부 예약(external)을 합쳐 센다. 같은 예정 시각에 둘 이상 있으면 먼저 시작한
+    것만 그 시각의 실행으로 세고(지연 통계도 그것만), 나머지는 duplicates로 센다. 수동·알 수 없음은 빠진다.
+    다음 실행은 마지막 시기의 cron.
     """
-    scheduled = [run for run in runs if run.get("trigger") == TRIGGER_SCHEDULE and _parse(run.get("scheduled_for"))]
+    scheduled = slot_runs(runs)
+    duplicates = sum(1 for run in runs if run.get("trigger") in SLOT_TRIGGERS and _parse(run.get("scheduled_for"))) \
+        - len(scheduled)
     periods = clean_periods(periods) or _periods_from_runs(scheduled)
     if not periods:
         return None
@@ -348,6 +418,7 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime,
         "since": _time(first),
         "expected": len(ordered),
         "observed": len(observed),
+        "duplicates": duplicates,
         "pending": len(pending),
         "missed": len(missed),
         "grace_hours": grace_hours,

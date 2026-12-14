@@ -46,15 +46,18 @@ from .dashboard import (
     DEFAULT_MISSED_GRACE_HOURS,
     RESULT_SUCCESS,
     RUNS_FILE,
+    TRIGGER_EXTERNAL,
     TRIGGER_LOCAL,
     TRIGGERS,
     DashboardInput,
     RunRecord,
     append_run,
+    check_scheduled_for,
     load_missed_grace_hours,
     load_previous_items,
     write_dashboard,
 )
+from .backfill import WORKFLOW_PATH, crons_in_workflow
 from .collectors import epss, kev, nvd
 from .llm import (
     LLM_CACHE_FILE,
@@ -298,11 +301,27 @@ def run(
     run_number: int | None = None,
     schedule: str | None = None,
     started_at: datetime | None = None,
+    scheduled_for: str | None = None,
     llm_client_factory: Callable[[LlmSettings], LlmClient] | None = None,
 ) -> int:
-    """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다."""
+    """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다.
+
+    scheduled_for: 외부 예약(trigger external)이 넘긴 예정 시각(ISO 8601 UTC). 검사(dashboard.check_scheduled_for)를
+    통과하면 그 예정 시각의 예약 실행으로 기록하고, 어기면 경고만 남기고 예정 시각·지연 없이 기록한다.
+    """
     now = now or datetime.now(UTC)
-    record = RunRecord(started_at=started_at or now, trigger=trigger, number=run_number, schedule=schedule)
+    start = started_at or now
+    cron, slot = None, None
+    if trigger == TRIGGER_EXTERNAL:
+        cron, slot, problem = check_scheduled_for(scheduled_for, start, _workflow_crons(root))
+        if problem is None:
+            out(f"[실행] 외부 예약: 예정 {slot.strftime('%Y-%m-%d %H:%MZ')}, 지연 {int((start - slot).total_seconds())}초")
+        else:
+            out(f"[경고] 외부 예약의 예정 시각을 무시한다({problem}). 지연은 계산하지 않는다.")
+    elif scheduled_for:
+        out("[경고] 외부 예약이 아닌 실행에 예정 시각이 넘어와 무시한다.")
+    record = RunRecord(started_at=start, trigger=trigger, number=run_number,
+                       schedule=cron if trigger == TRIGGER_EXTERNAL else schedule, scheduled_for=slot)
     clock = time.monotonic()
     try:
         code = _execute(record, state_path=state_path, dry_run=dry_run, hours=hours, root=root, now=now,
@@ -318,6 +337,14 @@ def run(
     elif record.error is None:
         record.fail("실패")
     return 1 if _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out, root=root) else code
+
+
+def _workflow_crons(root: Path) -> list[str]:
+    """scan.yml의 cron 목록. 읽지 못하면 빈 목록(외부 예약의 예정 시각을 받지 않는다)."""
+    try:
+        return crons_in_workflow((Path(root) / WORKFLOW_PATH).read_text(encoding="utf-8"))
+    except OSError:
+        return []
 
 
 def _finish_run(record: RunRecord, state_path: Path, *, dry_run: bool, now: datetime, clock: float,
@@ -657,10 +684,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="기록에 마지막 NVD 수집 시각이 없을 때의 조회 범위(최근 N시간 수정분)")
     parser.add_argument("--preview", type=int, default=2, help="dry-run 첫 실행에서 보여 줄 예시 메시지 수")
     parser.add_argument("--trigger", choices=TRIGGERS, default=TRIGGER_LOCAL,
-                        help="실행 방식(runs.json 기록용): schedule=예약, manual=수동, local=로컬")
+                        help="실행 방식(runs.json 기록용): schedule=예약, external=외부 예약, manual=수동, local=로컬")
     parser.add_argument("--run-number", type=int, default=None, help="GitHub Actions 실행 번호(runs.json 기록용)")
     parser.add_argument("--schedule", default=None, help="예약 실행의 cron(github.event.schedule). 지연 계산에 쓴다")
     parser.add_argument("--started-at", type=_utc_time, default=None, help="실행 시작 시각(ISO 8601, UTC)")
+    parser.add_argument("--scheduled-for", default="",
+                        help="외부 예약의 예정 시각(ISO 8601 UTC, 예 2026-12-14T12:17:00Z). 검사에 어긋나면 경고 후 무시")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     if hasattr(sys.stdout, "reconfigure"):
@@ -668,7 +697,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return run(state_path=args.state, dry_run=args.dry_run, hours=args.hours, preview_limit=args.preview,
                    trigger=args.trigger, run_number=args.run_number, schedule=args.schedule or None,
-                   started_at=args.started_at)
+                   started_at=args.started_at, scheduled_for=args.scheduled_for or None)
     except NotifierError as exc:
         print(f"알림 설정 오류: {exc}")
         return 1

@@ -16,7 +16,9 @@
   const STATUSES = ["confirmed", "review"];
   const STATUS_LABEL = { confirmed: "확정", review: "확인 필요" };
   const BASIS_LABEL = { cpe_range: "CPE 범위", cna_range: "CNA 범위", name_only: "이름 일치" };
-  const TRIGGER_LABEL = { schedule: "예약", manual: "수동", local: "로컬", unknown: "알 수 없음" };
+  const TRIGGER_LABEL = { schedule: "예약", external: "외부 예약", manual: "수동", local: "로컬", unknown: "알 수 없음" };
+  // 예정 시각의 실행으로 세는 방식(dashboard.SLOT_TRIGGERS). 같은 예정 시각에 둘 이상이면 먼저 시작한 것만 센다.
+  const SLOT_TRIGGERS = new Set(["schedule", "external"]);
   const GROUPS = ["endpoint", "server", "network"];
   const GROUP_LABEL = { endpoint: "엔드포인트", server: "서버", network: "네트워크" };
   const ROUTES = { overview: "대시보드", vulns: "취약점", assets: "자산", rules: "알림 규칙", llm: "LLM 보안" };
@@ -959,10 +961,14 @@
     const missed = new Set((Array.isArray(s.missed_slots) ? s.missed_slots : []).map(toTime).filter((time) => time !== null));
     const pending = new Set((Array.isArray(s.pending_slots) ? s.pending_slots : []).map(toTime).filter((time) => time !== null));
     const bySlot = new Map();
+    const startOf = (run) => toTime(run.started_at) ?? Infinity;
     for (const run of runs) {
       const slot = toTime(run.scheduled_for);
-      if (slot !== null) bySlot.set(slot, run);
+      if (slot === null || !SLOT_TRIGGERS.has(run.trigger)) continue;
+      const current = bySlot.get(slot);
+      if (!current || startOf(run) < startOf(current)) bySlot.set(slot, run);
     }
+    const counted = new Set(bySlot.values());
     // slots가 없으면(version 1) 실행 기록의 예정 시각과 누락 시각으로만 그린다.
     const slotSource = Array.isArray(s.slots) ? s.slots.map(toTime) : [...bySlot.keys(), ...missed, ...pending];
     const slots = [...new Set([...slotSource, ...bySlot.keys()].filter((time) => time !== null))].sort((a, b) => a - b);
@@ -999,7 +1005,7 @@
       if (run) {
         const started = toTime(run.started_at);
         const failed = run.result !== "success";
-        const tip = `예약 ${kst(slot)} → 실행 ${kst(started)} · 지연 ${duration(run.delay_seconds)} · ${failed ? "실패" : "성공"}`;
+        const tip = `예약 ${kst(slot)} → ${TRIGGER_LABEL[run.trigger] || "예약"} 실행 ${kst(started)} · 지연 ${duration(run.delay_seconds)} · ${failed ? "실패" : "성공"}`;
         root.append(svg("circle", { class: "slot-ok", cx: px, cy: laneA, r: 4 }, svgTitle(tip)));
         if (started !== null) {
           const sx = x(Math.min(started, t1));
@@ -1023,14 +1029,16 @@
       }
     }
     for (const run of runs) {
-      if (toTime(run.scheduled_for) !== null) continue;
+      if (counted.has(run)) continue; // 예정 시각의 실행으로 위에서 그렸다
       const started = toTime(run.started_at);
       if (!inside(started)) continue;
       drawn += 1;
       const px = x(started);
       const failed = run.result !== "success";
+      // 같은 예정 시각에 먼저 시작한 실행이 있어 세지 않은 예약·외부 예약도 수동처럼 마름모로 그린다
+      const note = toTime(run.scheduled_for) !== null && SLOT_TRIGGERS.has(run.trigger) ? " · 같은 예정 시각의 두 번째 실행(집계 제외)" : "";
       root.append(svg("path", { class: failed ? "manual manual-fail" : "manual", d: `M${px},${laneB - 6}L${px + 6},${laneB}L${px},${laneB + 6}L${px - 6},${laneB}Z` },
-        svgTitle(`${TRIGGER_LABEL[run.trigger] || "수동"} 실행 ${kst(started)}${run.baseline ? " · 기준선" : ""} · ${failed ? "실패" : "성공"}`)));
+        svgTitle(`${TRIGGER_LABEL[run.trigger] || "수동"} 실행 ${kst(started)}${run.baseline ? " · 기준선" : ""} · ${failed ? "실패" : "성공"}${note}`)));
     }
     if (inside(nextTime)) {
       const px = x(nextTime);
