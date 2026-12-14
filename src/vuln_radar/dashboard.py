@@ -12,8 +12,9 @@ runs.json runs[].confirmed(실행별 확정 매칭 수), schedule_summary.slots(
 runs.json 형식 version 3(dashboard.json은 2 그대로):
 - runs[].records·records_confirmed: 실행이 끝났을 때의 누적 기록 수(state 항목 수)와 그중 확정. 추이는 이 값으로 그린다.
 - runs[].trigger "unknown": Actions 기록 없이 bot-state로만 복원해 예약/수동을 알 수 없는 실행. 지연 통계에서 뺀다.
-- schedule_periods: 시기별 cron([{crons, since}], since는 scan.yml이 그 cron으로 바뀐 커밋 시각). 누락은 시기별
-  cron으로 세고, 다음 실행은 마지막 시기(지금 scan.yml)의 cron으로 계산한다. schedule_summary.periods로도 보여 준다.
+- schedule_periods: 시기별 cron([{crons, since}], since는 scan.yml이 그 cron으로 바뀐 커밋 시각). 예정·누락은 시기별
+  cron으로 그 since 이후 첫 예정 시각부터 세고(schedule_summary.since = 집계 시작), 다음 실행은 마지막 시기(지금
+  scan.yml)의 cron으로 계산한다. schedule_summary.periods로도 보여 준다.
 - history: 실행 목록의 출처({"source": "actions_api"|"bot_state", "rebuilt_at"}). backfill.py가 쓴다.
 """
 
@@ -283,24 +284,24 @@ def _periods_from_runs(scheduled: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def schedule_summary(runs: list[dict[str, Any]], now: datetime,
                      periods: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
-    """예약 실행 누락과 지연. 첫 예약 실행의 예정 시각부터 now까지, 시기별 cron의 예정 시각을 센다.
+    """예약 실행 누락과 지연. 시기마다 그 cron이 main에 들어간 시각(커밋 시각) 이후 예정 시각을 now까지 센다.
 
+    시기 정보가 없으면 실행 기록에서 cron별 첫 예정 시각을 시기 시작으로 쓴다. 커밋 시각과 push 시각 사이가 길면
+    push 전 예정 시각이 누락으로 잡힐 수 있다(git에는 push 시각이 없다). summary.since는 첫 예정 시각(집계 시작).
     지연 통계는 trigger가 schedule인 실행만 쓴다(수동·알 수 없음 제외). 다음 실행은 마지막 시기의 cron.
     """
     scheduled = [run for run in runs if run.get("trigger") == TRIGGER_SCHEDULE and _parse(run.get("scheduled_for"))]
     periods = clean_periods(periods) or _periods_from_runs(scheduled)
     if not periods:
         return None
-    starts = [_parse(run["scheduled_for"]) for run in scheduled]
-    first = min(starts) if starts else None
     expected: set[datetime] = set()
-    if first is not None:
-        for index, period in enumerate(periods):
-            since = max(_parse(period["since"]), first)
-            until = _parse(periods[index + 1]["since"]) - timedelta(seconds=1) if index + 1 < len(periods) else now
-            for cron in period["crons"]:
-                expected.update(Cron.parse(cron).slots(since, until))
+    for index, period in enumerate(periods):
+        since = _parse(period["since"])
+        until = _parse(periods[index + 1]["since"]) - timedelta(seconds=1) if index + 1 < len(periods) else now
+        for cron in period["crons"]:
+            expected.update(Cron.parse(cron).slots(since, until))
     ordered = sorted(expected)
+    first = ordered[0] if ordered else None
     observed = {_parse(run["scheduled_for"]) for run in scheduled}
     missed = [slot for slot in ordered if slot not in observed]
     delays = [run["delay_seconds"] for run in scheduled if isinstance(run.get("delay_seconds"), int)]

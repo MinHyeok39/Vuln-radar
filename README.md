@@ -90,8 +90,10 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
     - dashboard.json `feeds`(KEV 건수, NVD 조회 구간과 건수, 재조회 저장 건수).
     - runs.json `runs[]`: 실행별 매칭 수(`matches`, `confirmed`)와 실행이 끝났을 때의 누적 기록 수(`records`,
       `records_confirmed`). 화면의 "전체 매칭" 추이선과 매칭 추이 차트는 누적 기록 수를 쓰고, 실행별 매칭 수는 실행 기록 표에만 쓴다.
-    - `schedule_periods`: 시기별 cron(scan.yml이 그 cron으로 바뀐 커밋 시각부터). 예약 누락은 시기별 cron으로 세고,
-      다음 실행은 지금 scan.yml의 cron으로 계산한다. `schedule_summary.slots`(최근 30일 예약 시각)·`next_slot`.
+    - `schedule_periods`: 시기별 cron(scan.yml이 그 cron으로 바뀐 커밋 시각부터). 예정·누락은 그 커밋 시각 이후 첫
+      예정 시각부터 시기별 cron으로 세고(`schedule_summary.since` = 집계 시작, 화면에 표시), 다음 실행은 지금 scan.yml의
+      cron으로 계산한다. git에는 push 시각이 없어 커밋 시각을 경계로 쓰므로, 커밋하고 한참 뒤 push하면 그 사이 예정
+      시각이 누락으로 잡힐 수 있다. `schedule_summary.slots`(최근 30일 예약 시각)·`next_slot`.
     - 화면은 없는 필드를 "기록 없음"으로 보여 준다.
   - 실행 목록(`src/vuln_radar/backfill.py`, scan 작업의 "Update run history" 단계):
     - GitHub API(`actions/workflows/scan.yml/runs`)의 run_number, event, run_started_at을 기준으로 한 번 다시 만든다.
