@@ -359,12 +359,16 @@ class MatchResult:
     - ``evidence``: 사람이 읽는 근거. 어떤 소스의 어떤 항목이 어떤 범위로 일치했는지,
       또는 왜 버전을 비교할 수 없었는지 적는다.
       예: "NVD CPE cpe:2.3:o:fortinet:fortios:*:... 7.2.0 <= v < 7.2.7"
+    - ``compared_version``: 범위·CPE 칸 비교에 실제로 쓴 자산 쪽 값. 비교용 값(match_version), 연도형 맞춤
+      (2023.008.20470 → 23.008.20470), CPE 기준값("CPE 2019:cumulative_update_13") 등. 비교 없이 정한 결과
+      (이름만 일치, 범위 없는 항목)는 None. 표시 버전(Asset.version)과 다를 때만 알림·화면에 함께 보인다.
     """
 
     cve_id: str
     asset_id: str
     basis: str
     evidence: str
+    compared_version: str | None = None
     status: str = field(init=False)
 
     def __post_init__(self) -> None:

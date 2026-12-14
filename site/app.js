@@ -1226,6 +1226,14 @@
       el("span", { text: "AI 요약(참고용) · 슬랙 알림에만 표시, 대시보드 연결 전" }));
   }
 
+  // 비교에 쓴 버전이 표시 버전과 다를 때만(예: 연도형 2023.008.20470 → 23.008.20470, 비교용 빌드 번호) 근거 옆에 보인다.
+  function comparedNode(item, asset) {
+    const compared = str(item.compared_version);
+    const shown = str(asset.version);
+    if (!compared || compared === shown) return null;
+    return el("span", { cls: "compared", text: `비교 버전 ${compared} (표시 버전 ${shown || "–"})` });
+  }
+
   function detailNode(item) {
     const asset = assetOf(item);
     const flags = [];
@@ -1236,7 +1244,8 @@
         el("p", { cls: "detail-label", text: "근거" }),
         el("p", { cls: "detail-basis" },
           el("span", { cls: "basis", text: BASIS_LABEL[item.basis] || str(item.basis) || "–" }),
-          item.evidence ? el("span", { cls: "evidence", text: str(item.evidence) }) : null),
+          item.evidence ? el("span", { cls: "evidence", text: str(item.evidence) }) : null,
+          comparedNode(item, asset)),
         el("p", { cls: "detail-label", text: "제목" }),
         el("p", { cls: "detail-title", text: str(item.title) || "–" }),
         aiSummaryNode()),

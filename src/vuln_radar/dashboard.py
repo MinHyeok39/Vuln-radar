@@ -25,6 +25,8 @@ runs.json 형식 version 3(dashboard.json은 2 그대로):
 dashboard.json 형식 version 3(2에서 필드만 추가):
 - excluded: 이번 실행에서 이름은 맞았지만 규칙에 따라 제외한 (CVE, 자산)과 사유(reason: models.EXCLUDE_*)·근거.
   items(확정·확인 필요)와 겹치지 않고, 확인 필요·전체 매칭 집계에 들어가지 않는다.
+- items[].compared_version: 범위·CPE 칸 비교에 실제로 쓴 자산 쪽 값(models.MatchResult.compared_version). 비교 없이
+  정한 결과는 null. 화면은 표시 버전(asset.version)과 다를 때만 근거 옆에 보인다.
 - match_rules: 이번 실행의 매칭 규칙 버전. assets[]에 비교용 값(match_version, cpe_version, cpe_update, edition,
   eol_date)을 더했다.
 """
@@ -521,6 +523,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
             "status": match.status,
             "basis": match.basis,
             "evidence": match.evidence,
+            "compared_version": match.compared_version,
             "in_kev": priority.in_kev,
             "ransomware": priority.ransomware,
             "epss": priority.epss_score,
@@ -539,7 +542,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
             item = {
                 "cve_id": key[0], "asset": _asset_dict(assets_by_id.get(key[1]), key[1]),
                 "priority": entry.level.priority, "status": entry.level.status, "basis": None,
-                "evidence": None, "in_kev": None, "ransomware": None, "epss": None, "cvss": None,
+                "evidence": None, "compared_version": None, "in_kev": None, "ransomware": None, "epss": None, "cvss": None,
                 "title": None, "current": False,
             }
         item.update(times(key))

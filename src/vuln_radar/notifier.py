@@ -115,6 +115,17 @@ def evidence_mrkdwn(evidence: str) -> str:
     return "".join(parts)
 
 
+class _Escaped(str):
+    """이미 이스케이프한 mrkdwn. _fields가 다시 이스케이프하지 않는다."""
+
+
+def compared_suffix(display: str | None, compared: str | None) -> str:
+    """비교에 쓴 버전이 표시 버전과 다를 때만 붙이는 mrkdwn(" (비교 버전 `23.008.20470`)"). 같거나 없으면 빈 문자열."""
+    if not compared or compared == display:
+        return ""
+    return f" (비교 버전 {_code(compared)})"
+
+
 def _plain_mrkdwn(text: str) -> str:
     if not _MRKDWN_SPECIAL.search(text):
         return escape_slack(text)
@@ -215,7 +226,7 @@ class SlackNotifier(Notifier):
         fields = []
         size = 0
         for label, value in values:
-            field = f"*{label}*\n{escape_slack(value)}"
+            field = f"*{label}*\n{value if isinstance(value, _Escaped) else escape_slack(value)}"
             if fields and (len(fields) == 10 or size + len(field) > self._block_budget):
                 yield {"type": "section", "fields": fields}
                 fields, size = [], 0
@@ -251,9 +262,9 @@ class SlackNotifier(Notifier):
             # LLM 요약은 이 블록에만 넣는다. 아래 등급·점수·KEV·버전·링크는 데이터에서 만든다.
             yield ai_block(alert.ai_summary, escape_slack)
 
-        asset_text = f"{asset.id}\n{asset.vendor} {asset.product} {asset.version}"
-        if asset.eol:
-            asset_text += " (지원 종료)"
+        asset_text = _Escaped(escape_slack(f"{asset.id}\n{asset.vendor} {asset.product} {asset.version}")
+                              + compared_suffix(asset.version, match.compared_version)
+                              + (" (지원 종료)" if asset.eol else ""))
         epss = f"{priority.epss_score:.3f}" if priority.epss_score is not None else "없음"
         cvss = f"{priority.cvss_score:.1f}" if priority.cvss_score is not None else "없음"
         yield from self._fields([

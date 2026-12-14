@@ -221,6 +221,7 @@ class _Check:
     unbounded: bool = False  # 범위 없는 항목(CPE "모든 버전", CNA "*")인지
     labels: tuple[str, ...] = ()  # 버전 대신 제품·에디션 표기만 있어 UNKNOWN일 때 그 표기들
     reason: str = EXCLUDE_RANGE
+    compared: str | None = None  # IN일 때 비교에 쓴 자산 쪽 값(MatchResult.compared_version)
 
 
 @dataclass(frozen=True)
@@ -290,6 +291,20 @@ def _evaluate(target: _Target, bounds: _Bounds, evidence: str, *, allow_prefix_u
     return _Verdict.IN, evidence
 
 
+_YEAR_MAJOR = re.compile(r"^(\s*)20(\d{2})(?=\.)")
+
+
+def _compared(target: _Target, bounds: _Bounds) -> str | None:
+    """범위 비교에 쓴 자산 쪽 값(원래 표기). 연도형 맞춤으로 자산 쪽을 바꿨으면 바꾼 표기(2023.008 → 23.008)."""
+    if target.version is None or not bounds:
+        return None
+    for _, value in bounds:
+        boundary = None if value.endswith(".*") else parse_version(value)  # 접두 비교(.*)는 연도형 맞춤을 하지 않는다
+        if boundary is not None and _year_aligned(target.version, boundary)[0] != target.version:
+            return _YEAR_MAJOR.sub(r"\1\2", target.raw_version)
+    return target.raw_version
+
+
 def _range_text(bounds: _Bounds) -> str:
     return ", ".join(f"v {relation} {value}" for relation, value in bounds) or "모든 버전"
 
@@ -308,7 +323,7 @@ def _cpe_check(cpe: CpeMatch, target: _Target) -> _Check:
                           explicit=True, reason=EXCLUDE_CPE_FIELDS)
         if cpe.update is None:
             return _Check(BASIS_CPE_RANGE, _Verdict.IN, f"{base} (version 칸 {cpe.version} 일치, update 전체)",
-                          explicit=True)
+                          explicit=True, compared=f"CPE {asset.cpe_version}")
         if asset.cpe_update is None:
             return _Check(BASIS_CPE_RANGE, _Verdict.UNKNOWN,
                           f"{base} (update 칸 {cpe.update}, 자산 CPE update 기준값 없음)")
@@ -316,7 +331,7 @@ def _cpe_check(cpe: CpeMatch, target: _Target) -> _Check:
             return _Check(BASIS_CPE_RANGE, _Verdict.OUT, f"{base} (update 칸 {cpe.update} ≠ 자산 {asset.cpe_update})",
                           explicit=True, reason=EXCLUDE_CPE_FIELDS)
         return _Check(BASIS_CPE_RANGE, _Verdict.IN, f"{base} (version·update 칸 일치: {cpe.version} {cpe.update})",
-                      explicit=True)
+                      explicit=True, compared=f"CPE {asset.cpe_version}:{asset.cpe_update}")
     if cpe.version is not None:
         bounds = [("==", cpe.version)]
     else:
@@ -332,13 +347,14 @@ def _cpe_check(cpe: CpeMatch, target: _Target) -> _Check:
         ]
     verdict, evidence = _evaluate(target, bounds, f"NVD CPE {cpe.criteria} ({_range_text(bounds)})")
     return _Check(BASIS_CPE_RANGE, verdict, evidence, explicit=bool(bounds) and verdict is not _Verdict.UNKNOWN,
-                  unbounded=not bounds)
+                  unbounded=not bounds, compared=_compared(target, bounds) if verdict is _Verdict.IN else None)
 
 
 def _cna_check(product: AffectedProduct, target: _Target) -> _Check:
     source = f" {product.source}" if product.source else ""
     name = f"CNA{source} {product.vendor} {product.product}"
     covering: dict[str, str] = {}
+    covering_compared: dict[str, str | None] = {}
     unknown = None
     wildcard = None
     labels: list[str] = []
@@ -377,13 +393,16 @@ def _cna_check(product: AffectedProduct, target: _Target) -> _Check:
         if any(verdict is _Verdict.IN for verdict, _ in verdicts):
             explicit = True
             covering.setdefault(item.status, evidence)
+            inside = next(bounds for bounds, (verdict, _) in zip(alternatives, verdicts) if verdict is _Verdict.IN)
+            covering_compared.setdefault(item.status, _compared(target, inside))
         elif all(verdict is _Verdict.OUT for verdict, _ in verdicts):
             explicit = True
         elif unknown is None:
             unknown = next(text for verdict, text in verdicts if verdict is _Verdict.UNKNOWN)
 
     if "affected" in covering:
-        return _Check(BASIS_CNA_RANGE, _Verdict.IN, covering["affected"], explicit=True)
+        return _Check(BASIS_CNA_RANGE, _Verdict.IN, covering["affected"], explicit=True,
+                      compared=covering_compared.get("affected"))
     if "unaffected" in covering:
         return _Check(BASIS_CNA_RANGE, _Verdict.OUT, covering["unaffected"], explicit=True)
     if unknown is not None:
@@ -495,7 +514,7 @@ def _decide(records: list[VulnRecord], target: _Target) -> MatchResult | Exclusi
     # 근거에는 명시 범위를 여러 개(최대 EXPLICIT_EVIDENCE개) 적는다. 첫 범위만 보면 관련 없는 판(예: classic)만 보일 수 있다.
     out_evidence = "; ".join(dict.fromkeys(c.evidence for c in explicit_outs[:EXPLICIT_EVIDENCE]))
     if (found := first(lambda c: c.verdict is _Verdict.IN and c.explicit)) is not None:
-        return MatchResult(cve_id, asset_id, found.basis, found.evidence)
+        return MatchResult(cve_id, asset_id, found.basis, found.evidence, found.compared)
     if (found := first(lambda c: c.verdict is _Verdict.IN)) is not None:  # 범위 없는 항목만 해당
         if explicit_out is not None:
             return Exclusion(cve_id, asset_id, EXCLUDE_EXPLICIT,

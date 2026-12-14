@@ -1805,6 +1805,13 @@ button.heat-cell:hover {
   gap: 4px;
 }
 
+.detail-basis .compared {
+  flex-basis: 100%;
+  color: var(--tx2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .excluded-reasons {
   flex-wrap: wrap;
   margin: 10px 0 12px;
