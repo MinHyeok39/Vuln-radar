@@ -200,8 +200,10 @@ def test_csp_blocks_external_and_inline_scripts():
     csp = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', html)
     assert csp, "CSP 메타 태그가 없다"
     policy = dict(part.strip().split(" ", 1) for part in csp.group(1).split(";") if part.strip())
-    assert policy["default-src"] == "'none'"
-    assert policy["script-src"] == "'self'" and policy["connect-src"] == "'self'"
+    assert policy == {
+        "default-src": "'self'", "script-src": "'self'", "style-src": "'self'", "font-src": "'self'",
+        "img-src": "'self' data:", "connect-src": "'self'", "base-uri": "'none'", "form-action": "'none'",
+    }
     assert "unsafe" not in csp.group(1)
     assert re.findall(r"<script[^>]*>", html) == ['<script src="app.js" defer>']
     assert '<script src="app.js" defer></script>' in html  # 인라인 스크립트 본문 없음
@@ -230,3 +232,15 @@ def test_site_folder_is_not_gitignored():
     """표준 Python .gitignore의 '/site'(mkdocs) 줄이 있으면 site/가 커밋되지 않아 빈 사이트가 배포된다."""
     lines = [line.strip() for line in (SITE.parent / ".gitignore").read_text(encoding="utf-8").splitlines()]
     assert not {"/site", "site", "site/", "/site/"} & set(lines)
+
+
+def test_site_assets_are_local_and_sample_data_has_no_secrets():
+    fonts = sorted(path.name for path in (SITE / "fonts").glob("*.woff2"))
+    assert fonts and all(name.startswith("manrope-") for name in fonts)
+    css = _site_text(".css")["style.css"]
+    assert "@import" not in css and all(url.startswith(("fonts/", "data:"))
+                                        for url in re.findall(r"url\(['\"]?([^'\")]+)", css))
+    for path in (SITE / "data" / "sample").glob("*.json"):
+        text = path.read_text(encoding="utf-8")
+        json.loads(text)
+        assert not re.search(r"hooks\.slack\.com|AIza[0-9A-Za-z_-]{20,}|xox[abprs]-|ghp_[0-9A-Za-z]{20,}", text), path.name
