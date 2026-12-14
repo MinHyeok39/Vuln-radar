@@ -3,104 +3,211 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>vuln-radar 대시보드</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <h1>vuln-radar</h1>
-    <p class="sub">가상 회사 자산 취약점 감시 대시보드</p>
-  </div>
-  <p class="meta" id="meta" aria-live="polite">데이터를 불러오는 중…</p>
-</header>
-
-<nav class="tabs" role="tablist" aria-label="화면 선택">
-  <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" data-tab="overview">개요</button>
-  <button type="button" role="tab" id="tab-vulns" aria-controls="panel-vulns" data-tab="vulns">취약점 목록</button>
-  <button type="button" role="tab" id="tab-runs" aria-controls="panel-runs" data-tab="runs">실행 기록</button>
-  <button type="button" role="tab" id="tab-llm" aria-controls="panel-llm" data-tab="llm">LLM 보안 테스트</button>
-</nav>
-
-<main>
-  <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview">
-    <div class="kpis" id="kpis"></div>
-
-    <div class="card">
-      <h2>자산 × 우선순위</h2>
-      <p class="hint">칸의 숫자는 (CVE, 자산) 매칭 수. 긴급 칸의 괄호는 그중 확정. 칸을 누르면 취약점 목록으로 이동한다.</p>
-      <div class="table-wrap"><table class="heatmap" id="heatmap"></table></div>
-    </div>
-
-    <div class="grid2">
-      <div class="card">
-        <h2>우선순위 분포</h2>
-        <div class="legend"><span class="key solid">확정</span><span class="key light">확인 필요</span></div>
-        <div id="dist"></div>
-      </div>
-      <div class="card">
-        <h2>일별 신규 매칭·알림 <small>(최근 14일, 기준선 제외)</small></h2>
-        <div class="legend"><span class="key new">신규 매칭</span><span class="key alert">알림</span></div>
-        <div class="table-wrap"><div class="daily" id="daily"></div></div>
+<div class="app">
+  <aside class="side" aria-label="사이드바">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle class="bm-ring" cx="16" cy="16" r="13"></circle>
+        <circle class="bm-ring" cx="16" cy="16" r="7.5"></circle>
+        <path class="bm-sweep" d="M16 16 L16 3 A13 13 0 0 1 28.4 12 Z"></path>
+        <circle class="bm-dot" cx="21.5" cy="9.5" r="2.2"></circle>
+      </svg>
+      <div class="brand-text">
+        <p class="brand-name">vuln-radar</p>
+        <p class="brand-sub">자산 취약점 감시</p>
       </div>
     </div>
 
-    <div class="grid2">
-      <div class="card">
-        <h2>예약 실행</h2>
-        <div id="schedule"></div>
-        <h3>최근 실행</h3>
-        <div class="table-wrap"><table class="list" id="recent-runs"></table></div>
+    <nav class="nav" aria-label="메뉴">
+      <button type="button" class="nav-item" id="nav-overview" data-route="overview">개요</button>
+      <button type="button" class="nav-item" id="nav-vulns" data-route="vulns">취약점</button>
+      <button type="button" class="nav-item" id="nav-assets" data-route="assets">자산</button>
+      <button type="button" class="nav-item" id="nav-rules" data-route="rules">알림 규칙</button>
+      <button type="button" class="nav-item" id="nav-llm" data-route="llm">LLM 보안</button>
+    </nav>
+
+    <div class="side-block side-search">
+      <label class="side-title" for="q-side">빠른 검색</label>
+      <input id="q-side" class="input" type="search" placeholder="CVE 또는 제목" autocomplete="off" spellcheck="false">
+    </div>
+
+    <section class="side-block side-groups" aria-labelledby="t-groups">
+      <h2 class="side-title" id="t-groups">자산 그룹</h2>
+      <div id="side-groups"></div>
+    </section>
+
+    <section class="side-block side-alerts" aria-labelledby="t-alerts">
+      <h2 class="side-title" id="t-alerts">최근 알림</h2>
+      <ol class="alert-list" id="side-alerts"></ol>
+    </section>
+
+    <section class="side-block side-bot" aria-labelledby="t-bot">
+      <h2 class="side-title" id="t-bot">봇 상태</h2>
+      <div id="side-bot"></div>
+    </section>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1 id="view-title">개요</h1>
+      <div class="topbar-tools">
+        <input id="q-top" class="input search" type="search" placeholder="CVE·제목 검색" aria-label="CVE·제목 검색" autocomplete="off" spellcheck="false">
+        <div class="seg" id="period" role="group" aria-label="그래프 기간">
+          <button type="button" data-period="7" aria-pressed="true">7일</button>
+          <button type="button" data-period="30" aria-pressed="false">30일</button>
+        </div>
+        <p class="updated" id="updated" aria-live="polite">불러오는 중…</p>
+      </div>
+    </header>
+
+    <section class="view" id="view-overview" aria-label="개요">
+      <div class="kpis" id="kpis"></div>
+
+      <div class="row row-a">
+        <article class="card risk">
+          <header class="card-head">
+            <h2>위험 현황</h2>
+            <p class="card-sub">긴급·확정 매칭과 확정 비율</p>
+          </header>
+          <div id="risk-body"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>자산별 매칭</h2>
+            <div class="legend">
+              <span class="key k-confirmed">확정</span>
+              <span class="key k-review">확인 필요</span>
+            </div>
+          </header>
+          <div id="assetbars-body"></div>
+        </article>
+      </div>
+
+      <div class="row row-b">
+        <article class="card">
+          <header class="card-head">
+            <h2>감시 자산</h2>
+            <p class="card-sub">매칭 많은 순 6개</p>
+          </header>
+          <div class="tiles" id="tiles-body"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>매칭 추이</h2>
+            <div class="legend" id="trend-legend"></div>
+          </header>
+          <p class="card-sub period-note" id="trend-note"></p>
+          <div class="chart-box" id="trend-body"></div>
+        </article>
+      </div>
+
+      <div class="row row-c">
+        <article class="card">
+          <header class="card-head">
+            <h2>자산 × 우선순위</h2>
+            <p class="card-sub">칸을 누르면 그 조건의 취약점 목록</p>
+          </header>
+          <div id="heat-body"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>예약 실행</h2>
+            <p class="card-sub" id="timeline-cron"></p>
+          </header>
+          <div class="stats" id="timeline-stats"></div>
+          <div class="chart-box" id="timeline-body"></div>
+          <div class="legend legend-wrap">
+            <span class="key k-slot">예약 슬롯(실행됨)</span>
+            <span class="key k-missed">누락</span>
+            <span class="key k-delay">지연</span>
+            <span class="key k-run">실제 실행</span>
+            <span class="key k-manual">수동 실행</span>
+            <span class="key k-next">다음 예약</span>
+          </div>
+          <p class="card-foot" id="timeline-next"></p>
+        </article>
+      </div>
+
+      <div class="row row-d">
+        <article class="card">
+          <header class="card-head">
+            <h2>피드 수집</h2>
+            <p class="card-sub">CISA KEV · NVD</p>
+          </header>
+          <div id="feeds-body"></div>
+        </article>
+        <article class="card">
+          <header class="card-head">
+            <h2>알림 규칙 · 최근 실행</h2>
+          </header>
+          <div id="rulesruns-body"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="view-vulns" aria-label="취약점" hidden>
+      <div class="card filters">
+        <label class="field">우선순위
+          <select id="f-priority" class="input"></select>
+        </label>
+        <label class="field">자산
+          <select id="f-asset" class="input"></select>
+        </label>
+        <label class="field">매칭 상태
+          <select id="f-status" class="input"></select>
+        </label>
+        <label class="field">정렬
+          <select id="f-sort" class="input"></select>
+        </label>
+        <label class="check"><input type="checkbox" id="f-hide-review"> 확인 필요 숨기기</label>
+        <button type="button" class="btn-ghost" id="f-reset">필터 초기화</button>
+        <p class="count" id="f-count" aria-live="polite"></p>
       </div>
       <div class="card">
-        <h2>알림 규칙</h2>
-        <div class="table-wrap"><table class="list" id="rules"></table></div>
-        <p class="hint" id="rules-note"></p>
+        <div class="table-wrap"><table class="tbl vulns" id="vuln-table"></table></div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section id="panel-vulns" class="panel" role="tabpanel" aria-labelledby="tab-vulns" hidden>
-    <div class="card filters">
-      <label>우선순위
-        <select id="f-priority"></select>
-      </label>
-      <label>자산
-        <select id="f-asset"></select>
-      </label>
-      <label class="search">CVE 검색
-        <input id="f-search" type="search" placeholder="CVE-2026-1234 또는 제목" autocomplete="off" spellcheck="false">
-      </label>
-      <label class="check"><input id="f-hide-review" type="checkbox"> 확인 필요 숨기기</label>
-      <p class="count" id="f-count"></p>
-    </div>
-    <div class="card">
-      <div class="table-wrap"><table class="list vulns" id="vulns"></table></div>
-    </div>
-  </section>
+    <section class="view" id="view-assets" aria-label="자산" hidden>
+      <div class="card">
+        <header class="card-head">
+          <h2>감시 자산</h2>
+          <p class="card-sub" id="asset-count"></p>
+        </header>
+        <div class="table-wrap"><table class="tbl assets" id="asset-table"></table></div>
+      </div>
+    </section>
 
-  <section id="panel-runs" class="panel" role="tabpanel" aria-labelledby="tab-runs" hidden>
-    <div class="card">
-      <h2>실행 기록 <small>(최근 200회, 최신순)</small></h2>
-      <div class="table-wrap"><table class="list runs" id="runs"></table></div>
-    </div>
-  </section>
+    <section class="view" id="view-rules" aria-label="알림 규칙" hidden>
+      <div class="card">
+        <header class="card-head">
+          <h2>알림 규칙</h2>
+          <span class="badge b-readonly">읽기 전용</span>
+        </header>
+        <p class="note">config.yaml의 notify.rules 기준. 바꾸려면 저장소에서 수정한다.</p>
+        <div class="table-wrap"><table class="tbl rules" id="rule-table"></table></div>
+        <ul class="rule-notes" id="rule-notes"></ul>
+      </div>
+    </section>
 
-  <section id="panel-llm" class="panel" role="tabpanel" aria-labelledby="tab-llm" hidden>
-    <div class="card planned">
-      <span class="badge planned-badge">2단계 예정</span>
-      <h2>LLM 보안 테스트</h2>
-      <p>아직 만들지 않았다. 2단계에서 추가할 예정이다.</p>
-    </div>
-  </section>
-</main>
+    <section class="view" id="view-llm" aria-label="LLM 보안" hidden>
+      <div id="llm-body"></div>
+    </section>
 
-<footer>
-  데이터: CISA KEV · NVD · FIRST EPSS. 시각은 모두 한국 시간(KST). 자산은 가상 회사의 테스트용 목록이다.
-</footer>
+    <footer class="foot">
+      데이터: CISA KEV · NVD · FIRST EPSS. 시각은 모두 한국 시간(KST). 자산은 가상 회사의 테스트용 목록이다.
+    </footer>
+  </main>
+</div>
+<div class="tip" id="tip" role="status" hidden></div>
 </body>
 </html>

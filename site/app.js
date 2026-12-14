@@ -1,33 +1,61 @@
 // vuln-radar 대시보드. 바닐라 JS, 외부 라이브러리 없음.
-// 보안 규칙: 데이터에서 온 글자는 textContent(또는 append(문자열) = 텍스트 노드)로만 넣는다.
-// HTML 문자열을 해석하는 API는 쓰지 않는다. 링크는 형식을 확인한 CVE ID로 만든 nvd.nist.gov 주소만 쓴다.
+// 보안 규칙
+// - JSON에서 온 글자(title, evidence, cve_id, purpose 등)는 textContent나 Text 노드로만 넣는다.
+//   HTML 문자열을 해석하는 API는 쓰지 않는다.
+// - 링크는 ^CVE-\d{4}-\d{4,}$ 를 통과한 CVE ID로 만든 NVD 상세 주소만 만든다.
+// - 스타일은 style.css의 클래스와 CSSOM(el.style.*)으로만 준다. style 속성 문자열은 쓰지 않는다.
+// - 그래프는 SVG를 createElementNS로 직접 만든다.
 "use strict";
 
 (function () {
+  // SVG 이름공간은 index.html의 로고 <svg>에서 읽는다. 코드에 외부 주소 문자열을 두지 않기 위해서다.
+  const SVG_NS = document.querySelector(".brand-mark").namespaceURI;
+
   const PRIORITIES = ["urgent", "high", "medium", "unscored", "low"];
   const PRIORITY_LABEL = { urgent: "긴급", high: "높음", medium: "보통", unscored: "평가 전", low: "낮음" };
   const STATUSES = ["confirmed", "review"];
   const STATUS_LABEL = { confirmed: "확정", review: "확인 필요" };
-  const BASIS_LABEL = { cpe_range: "CPE 범위", cna_range: "CNA 범위", name_only: "이름" };
+  const BASIS_LABEL = { cpe_range: "CPE 범위", cna_range: "CNA 범위", name_only: "이름 일치" };
   const TRIGGER_LABEL = { schedule: "예약", manual: "수동", local: "로컬" };
-  const HEAT_RGB = {
-    urgent: "248, 81, 73", high: "240, 136, 62", medium: "210, 153, 34", unscored: "139, 148, 158", low: "56, 139, 253",
+  const GROUPS = ["endpoint", "server", "network"];
+  const GROUP_LABEL = { endpoint: "엔드포인트", server: "서버", network: "네트워크" };
+  const ROUTES = { overview: "개요", vulns: "취약점", assets: "자산", rules: "알림 규칙", llm: "LLM 보안" };
+  const SORTS = {
+    priority: "우선순위순",
+    epss: "EPSS 높은 순",
+    cvss: "CVSS 높은 순",
+    recent: "처음 발견 최근순",
+    cve: "CVE ID순",
   };
   const CVE_RE = /^CVE-\d{4}-\d{4,}$/;
   const NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/";
-  const DAYS = 14;
+  const NONE = "기록 없음";
+  const HOUR = 3600000;
+  const DAY = 24 * HOUR;
+  // Asia/Seoul은 서머타임이 없어 UTC+9로 고정이다. 날짜 경계(자정) 계산에만 쓰고, 글자 표시는 Intl로 한다.
+  const KST_OFFSET = 9 * HOUR;
+  const COLOR = {
+    confirmedA: "#FFFFFF", confirmedB: "#B9BBC2",
+    reviewA: "#A9ADB9", reviewB: "#4F535F",
+    accent: "#F0465A", accentDeep: "#8E1E2C",
+  };
 
-  const state = { board: null, runs: null, filters: { priority: "", asset: "", search: "", hideReview: false } };
+  const state = {
+    board: null,
+    runs: null,
+    stage2: null,
+    period: 7,
+    filters: { priority: "", asset: "", status: "", hideReview: false, search: "", sort: "priority" },
+    expanded: new Set(),
+  };
 
   // ------------------------------------------------------------------ DOM 도우미
 
-  function el(tag, options, ...children) {
-    const node = document.createElement(tag);
-    const opts = options || {};
-    if (opts.cls) node.className = opts.cls;
-    if (opts.text !== undefined && opts.text !== null) node.textContent = String(opts.text);
-    if (opts.title) node.title = String(opts.title);
-    if (opts.label) node.setAttribute("data-label", opts.label);
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function append(node, children) {
     for (const child of children) {
       if (child === null || child === undefined || child === false) continue;
       node.append(child instanceof Node ? child : document.createTextNode(String(child)));
@@ -35,88 +63,121 @@
     return node;
   }
 
-  function $(id) {
-    return document.getElementById(id);
+  function el(tag, options, ...children) {
+    const node = document.createElement(tag);
+    const o = options || {};
+    if (o.cls) node.className = o.cls;
+    if (o.text !== undefined && o.text !== null) node.textContent = String(o.text);
+    if (o.title) node.title = String(o.title);
+    if (o.label) node.setAttribute("data-label", o.label);
+    return append(node, children);
   }
 
-  function nvdLink(cveId) {
-    const text = String(cveId || "");
-    if (!CVE_RE.test(text)) return document.createTextNode(text || "—");
-    const link = el("a", { text });
-    link.href = NVD_DETAIL + text; // 형식을 확인한 CVE ID만 붙인다
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    return link;
+  function button(options, onClick, ...children) {
+    const node = el("button", options, ...children);
+    node.type = "button";
+    node.addEventListener("click", onClick);
+    return node;
   }
 
-  function badge(text, cls, title) {
-    return el("span", { cls: "badge " + cls, text, title });
-  }
-
-  function priorityBadge(priority) {
-    return badge(PRIORITY_LABEL[priority] || String(priority), "p-" + (PRIORITY_LABEL[priority] ? priority : "unscored"));
-  }
-
-  function statusBadge(status) {
-    return badge(STATUS_LABEL[status] || String(status), "s-" + (STATUS_LABEL[status] ? status : "review"));
-  }
-
-  // 휴대폰 폭에서 칸이 "라벨 | 값" 두 칸 격자가 되므로, 자식이 여럿인 칸은 값 쪽 상자 하나로 묶는다.
-  function wrapCells(row) {
-    for (const td of row.children) {
-      if (td.childNodes.length > 1) {
-        const box = el("div", { cls: "cv" });
-        box.append(...td.childNodes);
-        td.append(box);
-      }
+  function svg(tag, attrs, ...children) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (value !== null && value !== undefined) node.setAttribute(key, String(value));
     }
-    return row;
+    return append(node, children);
   }
 
-  function headerRow(table, labels, numeric) {
-    const thead = el("thead");
-    const row = el("tr");
-    labels.forEach((label, index) => row.append(el("th", { text: label, cls: numeric && numeric.includes(index) ? "num" : "" })));
-    thead.append(row);
-    table.append(thead);
+  function svgTitle(text) {
+    const node = svg("title");
+    node.textContent = text;
+    return node;
   }
 
-  // ------------------------------------------------------------------ 시간(한국 시간)
+  function empty(text) {
+    return el("p", { cls: "empty", text: text || NONE });
+  }
 
-  const KST_PARTS = new Intl.DateTimeFormat("ko-KR", {
+  let gradientSeq = 0;
+  function gradient(defs, from, to, vertical, fromOpacity, toOpacity) {
+    gradientSeq += 1;
+    const id = "grad" + gradientSeq;
+    defs.append(svg("linearGradient", { id, x1: 0, y1: 0, x2: vertical ? 0 : 1, y2: vertical ? 1 : 0 },
+      svg("stop", { offset: 0, "stop-color": from, "stop-opacity": fromOpacity ?? 1 }),
+      svg("stop", { offset: 1, "stop-color": to, "stop-opacity": toOpacity ?? 1 })));
+    return `url(#${id})`;
+  }
+
+  // ------------------------------------------------------------------ 값·시간
+
+  function isNum(value) {
+    return typeof value === "number" && Number.isFinite(value);
+  }
+
+  function str(value) {
+    return value === null || value === undefined ? "" : String(value);
+  }
+
+  function fmt(value) {
+    return isNum(value) ? value.toLocaleString("ko-KR") : "–";
+  }
+
+  function fixed(value, digits) {
+    return isNum(value) ? value.toFixed(digits) : "–";
+  }
+
+  function pct(part, whole) {
+    return whole > 0 ? Math.round((part / whole) * 100) : 0;
+  }
+
+  function duration(seconds) {
+    if (!isNum(seconds)) return "–";
+    const minutes = Math.round(seconds / 60);
+    if (Math.abs(minutes) < 60) return `${minutes}분`;
+    return `${Math.floor(minutes / 60)}시간 ${minutes % 60}분`;
+  }
+
+  const KST_FMT = new Intl.DateTimeFormat("ko-KR", {
     timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
   });
 
-  function parts(iso) {
-    if (!iso) return null;
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return null;
+  function toTime(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const time = typeof value === "number" ? value : Date.parse(String(value));
+    return Number.isFinite(time) ? time : null;
+  }
+
+  function kstParts(value) {
+    const time = toTime(value);
+    if (time === null) return null;
     const out = {};
-    for (const part of KST_PARTS.formatToParts(date)) out[part.type] = part.value;
+    for (const part of KST_FMT.formatToParts(new Date(time))) out[part.type] = part.value;
     return out;
   }
 
-  function kst(iso) {
-    const p = parts(iso);
-    return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}` : "—";
+  function kst(value, fallback) {
+    const p = kstParts(value);
+    return p ? `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}` : (fallback ?? "–");
   }
 
-  function kstDay(iso) {
-    const p = parts(iso);
+  function kstShort(value, fallback) {
+    const p = kstParts(value);
+    return p ? `${p.month}/${p.day} ${p.hour}:${p.minute}` : (fallback ?? "–");
+  }
+
+  function kstDay(value) {
+    const p = kstParts(value);
     return p ? `${p.year}-${p.month}-${p.day}` : null;
   }
 
-  function duration(seconds) {
-    if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "—";
-    const minutes = Math.round(seconds / 60);
-    if (Math.abs(minutes) < 60) return `${minutes}분`;
-    const hours = Math.floor(minutes / 60);
-    return `${hours}시간 ${minutes % 60}분`;
+  function kstMonthDay(value) {
+    const p = kstParts(value);
+    return p ? `${p.month}/${p.day}` : "";
   }
 
-  function number(value, digits) {
-    return value === null || value === undefined || !Number.isFinite(value) ? "—" : value.toFixed(digits);
+  function dayStart(time) {
+    return Math.floor((time + KST_OFFSET) / DAY) * DAY - KST_OFFSET;
   }
 
   // ------------------------------------------------------------------ 데이터
@@ -124,430 +185,1203 @@
   async function loadJson(name) {
     const response = await fetch("data/" + name, { cache: "no-store" });
     if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
-    return response.json();
+    const value = await response.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name}: 형식이 맞지 않음`);
+    return value;
+  }
+
+  // 2단계(LLM 보안 테스트) 데이터를 읽는 자리. 형식이 정해지면 여기서만 불러온다.
+  // 지금은 아무것도 요청하지 않고 null을 돌려준다. LLM 메뉴와 AI 요약 자리는 이 결과(state.stage2)만 본다.
+  async function loadStage2() {
+    return null;
+  }
+
+  function objects(value) {
+    return Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object") : [];
   }
 
   function items() {
-    return Array.isArray(state.board && state.board.items) ? state.board.items : [];
+    return objects(state.board && state.board.items);
+  }
+
+  function assetOf(item) {
+    return item.asset && typeof item.asset === "object" ? item.asset : {};
+  }
+
+  function isConfirmed(item) {
+    return item.status === "confirmed";
   }
 
   function assets() {
-    const list = Array.isArray(state.board && state.board.assets) ? state.board.assets.slice() : [];
-    const known = new Set(list.map((asset) => asset.id));
+    const list = objects(state.board && state.board.assets).slice();
+    const known = new Set(list.map((asset) => str(asset.id)));
     for (const item of items()) {
-      const asset = item.asset || {};
-      if (asset.id && !known.has(asset.id)) {
-        known.add(asset.id);
+      const asset = assetOf(item);
+      const id = str(asset.id);
+      if (id && !known.has(id)) {
+        known.add(id);
         list.push(asset); // assets.yaml에서 빠졌지만 기록이 남은 자산
       }
     }
     return list;
   }
 
-  function isNewSinceBaseline(item) {
-    const baseline = state.board && state.board.baseline_at;
-    return Boolean(item.first_seen && baseline && new Date(item.first_seen) > new Date(baseline));
-  }
-
-  function sortItems(list) {
-    const rank = (item) => [
-      PRIORITIES.indexOf(item.priority),
-      item.status === "confirmed" ? 0 : 1,
-      -(item.epss || 0),
-      -(item.cvss || 0),
-      String(item.cve_id),
-      String(item.asset && item.asset.id),
-    ];
-    return list.slice().sort((a, b) => {
-      const ra = rank(a);
-      const rb = rank(b);
-      for (let i = 0; i < ra.length; i += 1) {
-        if (ra[i] < rb[i]) return -1;
-        if (ra[i] > rb[i]) return 1;
-      }
-      return 0;
-    });
-  }
-
-  // ------------------------------------------------------------------ 개요
-
-  function renderKpis() {
-    const all = items();
-    const confirmed = all.filter((item) => item.status === "confirmed").length;
-    const review = all.length - confirmed;
-    const urgent = all.filter((item) => item.priority === "urgent");
-    const urgentConfirmed = urgent.filter((item) => item.status === "confirmed").length;
-    const fresh = all.filter(isNewSinceBaseline).length;
-    const notified = all.filter((item) => item.notified_at).length;
-    const assetList = assets();
-    const eol = assetList.filter((asset) => asset.eol).length;
-    const ratio = all.length ? Math.round((confirmed / all.length) * 1000) / 10 : 0;
-
-    const card = (label, value, note, cls) => el("div", { cls: "kpi " + (cls || "") },
-      el("div", { cls: "label", text: label }),
-      el("div", { cls: "value", text: value }),
-      el("div", { cls: "note", text: note }));
-
-    $("kpis").replaceChildren(
-      card("감시 자산", `${assetList.length}개`, `지원 종료 ${eol}개 포함`),
-      card("매칭", `${all.length}건`, `확정 ${confirmed} · 확인 필요 ${review}`),
-      card("긴급 확정", `${urgentConfirmed}건`, `긴급 전체 ${urgent.length}건 중`, "urgent"),
-      card("기준선 이후 신규", `${fresh}건`, `알림 ${notified}건`),
-      card("확정 비율", `${ratio}%`, `확정 ${confirmed} / 전체 ${all.length}`),
-    );
-  }
-
-  function renderHeatmap() {
-    const table = $("heatmap");
-    table.replaceChildren();
-    headerRow(table, ["자산", ...PRIORITIES.map((p) => PRIORITY_LABEL[p]), "합계"], [1, 2, 3, 4, 5, 6]);
-
-    const counts = new Map();
-    let max = 0;
-    for (const item of items()) {
-      const key = `${item.asset && item.asset.id}|${item.priority}`;
-      const cell = counts.get(key) || { total: 0, confirmed: 0 };
-      cell.total += 1;
-      if (item.status === "confirmed") cell.confirmed += 1;
-      counts.set(key, cell);
-      max = Math.max(max, cell.total);
-    }
-
-    const tbody = el("tbody");
-    const columnTotals = PRIORITIES.map(() => ({ total: 0, confirmed: 0 }));
+  function assetStats() {
+    const map = new Map();
     for (const asset of assets()) {
-      const row = el("tr");
-      row.append(el("td", {},
-        el("div", { cls: "asset-name" }, asset.id, asset.eol ? " " : null, asset.eol ? badge("지원 종료", "eol") : null),
-        el("div", { cls: "asset-ver", text: [asset.vendor, asset.product, asset.version].filter(Boolean).join(" ") })));
-      let rowTotal = 0;
-      PRIORITIES.forEach((priority, index) => {
-        const cell = counts.get(`${asset.id}|${priority}`);
-        if (!cell) {
-          row.append(el("td", { cls: "zero", text: "·" }));
-          return;
-        }
-        rowTotal += cell.total;
-        columnTotals[index].total += cell.total;
-        columnTotals[index].confirmed += cell.confirmed;
-        const text = priority === "urgent" ? `${cell.total} (확정 ${cell.confirmed})` : String(cell.total);
-        const button = el("button", { text, title: `${asset.id} · ${PRIORITY_LABEL[priority]} 목록 보기` });
-        button.type = "button";
-        button.addEventListener("click", () => openVulns({ priority, asset: asset.id }));
-        const td = el("td", { cls: "cell" }, button);
-        const alpha = 0.12 + 0.6 * (cell.total / (max || 1));
-        td.style.backgroundColor = `rgba(${HEAT_RGB[priority]}, ${alpha.toFixed(2)})`;
-        row.append(td);
-      });
-      row.append(el("td", { cls: "num", text: rowTotal || "·" }));
-      tbody.append(row);
+      map.set(str(asset.id), { asset, total: 0, confirmed: 0, review: 0, by: {} });
     }
-    table.append(tbody);
-
-    const foot = el("tfoot");
-    const totalRow = el("tr");
-    totalRow.append(el("td", { text: "합계" }));
-    columnTotals.forEach((total, index) => totalRow.append(el("td", {
-      cls: "num",
-      text: PRIORITIES[index] === "urgent" ? `${total.total} (확정 ${total.confirmed})` : total.total,
-    })));
-    totalRow.append(el("td", { cls: "num", text: items().length }));
-    foot.append(totalRow);
-    table.append(foot);
-  }
-
-  function renderDistribution() {
-    const box = $("dist");
-    box.replaceChildren();
-    const rows = PRIORITIES.map((priority) => {
-      const list = items().filter((item) => item.priority === priority);
-      const confirmed = list.filter((item) => item.status === "confirmed").length;
-      return { priority, confirmed, review: list.length - confirmed, total: list.length };
-    });
-    const max = Math.max(1, ...rows.map((row) => row.total));
-    for (const row of rows) {
-      const bar = el("div", { cls: "bar", title: `확정 ${row.confirmed}, 확인 필요 ${row.review}` });
-      const solid = el("div", { cls: "seg c-" + row.priority });
-      solid.style.width = `${(row.confirmed / max) * 100}%`;
-      const light = el("div", { cls: "seg review c-" + row.priority });
-      light.style.width = `${(row.review / max) * 100}%`;
-      bar.append(solid, light);
-      box.append(el("div", { cls: "dist-row" },
-        priorityBadge(row.priority),
-        bar,
-        el("span", { cls: "nums", text: `${row.total} (확정 ${row.confirmed} · 확인 필요 ${row.review})` })));
-    }
-  }
-
-  function renderDaily() {
-    const box = $("daily");
-    box.replaceChildren();
-    const end = new Date((state.board && state.board.generated_at) || Date.now());
-    const days = [];
-    for (let i = DAYS - 1; i >= 0; i -= 1) days.push(kstDay(new Date(end.getTime() - i * 86400000).toISOString()));
-    const fresh = new Map(days.map((day) => [day, 0]));
-    const alerts = new Map(days.map((day) => [day, 0]));
     for (const item of items()) {
-      if (isNewSinceBaseline(item)) {
-        const day = kstDay(item.first_seen);
-        if (fresh.has(day)) fresh.set(day, fresh.get(day) + 1);
-      }
-      if (item.notified_at) {
-        const day = kstDay(item.notified_at);
-        if (alerts.has(day)) alerts.set(day, alerts.get(day) + 1);
-      }
+      const stat = map.get(str(assetOf(item).id));
+      if (!stat) continue;
+      stat.total += 1;
+      if (isConfirmed(item)) stat.confirmed += 1;
+      else stat.review += 1;
+      stat.by[item.priority] = (stat.by[item.priority] || 0) + 1;
     }
-    const max = Math.max(1, ...fresh.values(), ...alerts.values());
-    for (const day of days) {
-      const bars = el("div", { cls: "bars" });
-      for (const [kind, map, label] of [["new", fresh, "신규 매칭"], ["alert", alerts, "알림"]]) {
-        const value = map.get(day);
-        const bar = el("div", { cls: `b ${value ? kind : "zero"}`, title: `${day} ${label} ${value}건` });
-        bar.style.height = `${(value / max) * 100}%`;
-        if (value) bar.append(el("span", { cls: "v", text: value }));
-        bars.append(bar);
-      }
-      box.append(el("div", { cls: "day" }, bars, el("div", { cls: "d", text: day.slice(5) })));
-    }
+    return [...map.values()];
   }
 
-  function runResultBadge(run) {
-    if (run.result === "success") return badge(run.baseline ? "성공(기준선)" : "성공", run.baseline ? "base" : "ok");
-    return badge(run.error ? `실패: ${run.error}` : "실패", "fail");
+  function byTotal(a, b) {
+    return b.total - a.total || str(a.asset.id).localeCompare(str(b.asset.id));
   }
 
   function runList() {
-    return Array.isArray(state.runs && state.runs.runs) ? state.runs.runs.slice().reverse() : [];
+    return objects(state.runs && state.runs.runs);
   }
 
-  function renderSchedule() {
-    const box = $("schedule");
-    box.replaceChildren();
-    const summary = state.runs && state.runs.schedule_summary;
-    if (!summary) {
-      box.append(el("p", { cls: "muted", text: state.runs ? "아직 예약 실행 기록이 없다." : "실행 기록(runs.json)을 불러오지 못했다." }));
+  function summary() {
+    const value = state.runs && state.runs.schedule_summary;
+    return value && typeof value === "object" ? value : null;
+  }
+
+  function feeds() {
+    const value = state.board && state.board.feeds;
+    return value && typeof value === "object" ? value : null;
+  }
+
+  function dataEnd() {
+    const times = [state.board && state.board.generated_at, state.runs && state.runs.generated_at]
+      .map(toTime).filter((time) => time !== null);
+    return times.length ? Math.max(...times) : Date.now();
+  }
+
+  function periodRange() {
+    const end = dataEnd();
+    return [end - state.period * DAY, end];
+  }
+
+  // ------------------------------------------------------------------ 작은 부품
+
+  function badge(text, cls, title) {
+    return el("span", { cls: "badge " + cls, text, title });
+  }
+
+  function priorityBadge(priority) {
+    const known = Boolean(PRIORITY_LABEL[priority]);
+    return badge(known ? PRIORITY_LABEL[priority] : (str(priority) || "–"), "p-" + (known ? priority : "unscored"));
+  }
+
+  function statusBadge(status) {
+    const known = Boolean(STATUS_LABEL[status]);
+    return badge(known ? STATUS_LABEL[status] : (str(status) || "–"), "s-" + (known ? status : "review"));
+  }
+
+  function cveNode(value) {
+    const text = str(value);
+    if (!CVE_RE.test(text)) return el("span", { cls: "cve-text", text: text || "–" });
+    const link = el("a", { cls: "cve-link", text });
+    link.href = NVD_DETAIL + text; // 형식을 확인한 CVE ID만 붙인다
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
+  function assetName(asset) {
+    return [asset.vendor, asset.product, asset.version].map(str).filter(Boolean).join(" ");
+  }
+
+  function ratioBar(fraction, label, fill) {
+    const value = Math.max(0, Math.min(1, isNum(fraction) ? fraction : 0));
+    const root = svg("svg", { class: "ratio", viewBox: "0 0 100 6", preserveAspectRatio: "none", role: "img", "aria-label": label });
+    const defs = svg("defs");
+    root.append(defs,
+      svg("rect", { class: "track", x: 0, y: 0, width: 100, height: 6, rx: 3 }),
+      svg("rect", { x: 0, y: 0, width: value * 100, height: 6, rx: 3,
+        fill: fill === "accent" ? gradient(defs, COLOR.accentDeep, COLOR.accent) : gradient(defs, COLOR.confirmedB, COLOR.confirmedA) }));
+    return root;
+  }
+
+  function legendKey(text, cls) {
+    return el("span", { cls: "key " + cls, text });
+  }
+
+  function kv(label, value, cls) {
+    return el("div", { cls: "kv" + (cls ? " " + cls : "") },
+      el("span", { cls: "kv-label", text: label }),
+      el("span", { cls: "kv-value", text: value }));
+  }
+
+  // 표 머리줄. numeric은 오른쪽 정렬할 칸 번호.
+  function headerRow(table, labels, numeric) {
+    const row = el("tr");
+    labels.forEach((label, index) => row.append(el("th", { text: label, cls: numeric && numeric.includes(index) ? "num" : "" })));
+    table.append(el("thead", {}, row));
+  }
+
+  // ------------------------------------------------------------------ 툴팁
+
+  function showTip(x, y, lines) {
+    const tip = $("tip");
+    tip.replaceChildren(...lines.map((line, index) => el("div", { cls: index === 0 ? "tip-head" : "", text: line })));
+    tip.hidden = false;
+    const left = Math.min(x + 14, window.innerWidth - tip.offsetWidth - 8);
+    const top = y + 16 + tip.offsetHeight > window.innerHeight ? y - tip.offsetHeight - 12 : y + 16;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function hideTip() {
+    $("tip").hidden = true;
+  }
+
+  // ------------------------------------------------------------------ 사이드바
+
+  function renderSidebar() {
+    renderGroups();
+    renderRecentAlerts();
+    renderBot();
+  }
+
+  function renderGroups() {
+    const box = $("side-groups");
+    if (!state.board) return box.replaceChildren(empty());
+    const stats = assetStats();
+    if (!stats.some((stat) => GROUPS.includes(stat.asset.group))) return box.replaceChildren(empty());
+    const totalMatches = items().length;
+    box.replaceChildren(...GROUPS.map((group) => {
+      const members = stats.filter((stat) => stat.asset.group === group);
+      const matches = members.reduce((sum, stat) => sum + stat.total, 0);
+      return el("div", { cls: "grp" },
+        el("div", { cls: "grp-head" },
+          el("span", { cls: "grp-name", text: GROUP_LABEL[group] }),
+          el("span", { cls: "grp-num", text: `자산 ${members.length} · 매칭 ${fmt(matches)}` })),
+        ratioBar(totalMatches ? matches / totalMatches : 0, `${GROUP_LABEL[group]} 매칭 비율 ${pct(matches, totalMatches)}%`, "accent"));
+    }));
+  }
+
+  function notifiedItems() {
+    return items().filter((item) => toTime(item.notified_at) !== null)
+      .sort((a, b) => toTime(b.notified_at) - toTime(a.notified_at));
+  }
+
+  function renderRecentAlerts() {
+    const box = $("side-alerts");
+    const recent = state.board ? notifiedItems().slice(0, 3) : [];
+    if (!recent.length) {
+      box.replaceChildren(el("li", { cls: "alert-empty" }, empty()));
+      return;
+    }
+    box.replaceChildren(...recent.map((item) => el("li", { cls: "alert" },
+      el("div", { cls: "alert-top" }, priorityBadge(item.priority), cveNode(item.cve_id)),
+      el("div", { cls: "alert-meta", text: `${str(assetOf(item).id) || "–"} · ${kstShort(item.notified_at)}` }))));
+  }
+
+  function renderBot() {
+    const box = $("side-bot");
+    if (!state.runs) return box.replaceChildren(empty());
+    const runs = runList();
+    const last = runs[runs.length - 1];
+    const s = summary() || {};
+    const rows = [];
+    if (last) {
+      const ok = last.result === "success";
+      rows.push(el("div", { cls: "bot-state" },
+        el("span", { cls: "dot " + (ok ? "dot-ok" : "dot-fail") }),
+        el("span", { cls: "bot-result", text: ok ? "마지막 실행 성공" : "마지막 실행 실패" })));
+      rows.push(kv("시각", `${kstShort(last.started_at)} (${TRIGGER_LABEL[last.trigger] || str(last.trigger) || "–"})`));
+      if (!ok && last.error) rows.push(kv("오류", str(last.error), "kv-warn"));
     } else {
-      const item = (label, value, warn) => el("div", { cls: "item" + (warn ? " warn" : "") },
-        el("div", { cls: "label", text: label }), el("div", { cls: "value", text: value }));
-      box.append(
-        el("div", { cls: "sched" },
-          item("예정", `${summary.expected}회`),
-          item("실행", `${summary.observed}회`),
-          item("누락", `${summary.missed}회`, summary.missed > 0),
-          item("평균 지연", duration(summary.average_delay_seconds), summary.average_delay_seconds > 1800),
-          item("최대 지연", duration(summary.max_delay_seconds))),
-        el("p", { cls: "missed", text: `cron ${summary.schedule}(UTC) · ${kst(summary.since)}부터 집계` }));
-      if (Array.isArray(summary.missed_slots) && summary.missed_slots.length) {
-        box.append(el("p", { cls: "missed", text: "누락된 예정 시각: " + summary.missed_slots.map(kst).join(", ") }));
+      rows.push(kv("마지막 실행", NONE));
+    }
+    rows.push(kv("다음 예약", s.next_slot ? kst(s.next_slot, NONE) : NONE));
+    box.replaceChildren(...rows);
+  }
+
+  // ------------------------------------------------------------------ 개요: 핵심 수치
+
+  function kpiCard(label, value, note, graph, cls) {
+    return el("article", { cls: "card kpi" + (cls ? " " + cls : "") },
+      el("p", { cls: "kpi-label", text: label }),
+      el("p", { cls: "kpi-value", text: value }),
+      el("p", { cls: "kpi-note", text: note }),
+      el("div", { cls: "kpi-graph" }, graph));
+  }
+
+  function miniEmpty() {
+    return el("p", { cls: "mini-empty", text: NONE });
+  }
+
+  function caption(text) {
+    return el("p", { cls: "mini-cap", text });
+  }
+
+  function matchesSpark() {
+    const [t0, t1] = periodRange();
+    const points = runList()
+      .map((run) => [toTime(run.started_at), run.matches])
+      .filter(([time, value]) => time !== null && isNum(value) && time >= t0 && time <= t1)
+      .sort((a, b) => a[0] - b[0]);
+    if (!points.length) return el("div", {}, miniEmpty(), caption(`실행별 매칭 · 최근 ${state.period}일`));
+    const values = points.map((point) => point[1]);
+    let lo = Math.min(...values);
+    let hi = Math.max(...values);
+    if (lo === hi) { lo -= 1; hi += 1; }
+    const pad = (hi - lo) * 0.15;
+    lo -= pad;
+    hi += pad;
+    const W = 200;
+    const H = 44;
+    const x = (index) => (points.length === 1 ? W / 2 : (index / (points.length - 1)) * W);
+    const y = (value) => 3 + (1 - (value - lo) / (hi - lo)) * (H - 6);
+    const line = points.length === 1
+      ? `M0,${y(values[0])}H${W}`
+      : values.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}`).join("");
+    const root = svg("svg", { class: "spark", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
+      "aria-label": `실행별 매칭 수 ${values.join(", ")}` });
+    const defs = svg("defs");
+    const area = gradient(defs, COLOR.accent, COLOR.accent, true, 0.35, 0);
+    root.append(defs,
+      svg("path", { d: `${line}L${points.length === 1 ? W : x(points.length - 1)},${H}L0,${H}Z`, fill: area }),
+      svg("path", { d: line, class: "spark-line", "vector-effect": "non-scaling-stroke" }));
+    return el("div", {}, root, caption(`실행 ${points.length}회 · ${fmt(values[0])} → ${fmt(values[values.length - 1])} · 최근 ${state.period}일`));
+  }
+
+  function ratioMeter(fraction, text) {
+    return el("div", {}, ratioBar(fraction, text, "accent"), caption(text));
+  }
+
+  function ring(fraction, center, text) {
+    const r = 22;
+    const length = 2 * Math.PI * r;
+    const value = Math.max(0, Math.min(1, fraction));
+    const root = svg("svg", { class: "ring", viewBox: "0 0 56 56", width: 56, height: 56, role: "img", "aria-label": text });
+    const defs = svg("defs");
+    root.append(defs,
+      svg("circle", { class: "ring-track", cx: 28, cy: 28, r }),
+      svg("circle", { class: "ring-value", cx: 28, cy: 28, r, stroke: gradient(defs, COLOR.confirmedA, COLOR.confirmedB, true),
+        "stroke-dasharray": `${(value * length).toFixed(2)} ${length.toFixed(2)}`, transform: "rotate(-90 28 28)" }),
+      svg("text", { class: "ring-text", x: 28, y: 32, "text-anchor": "middle" }, center));
+    return el("div", { cls: "ring-row" }, root, el("p", { cls: "mini-cap", text }));
+  }
+
+  function dailyAlertBars() {
+    const end = dataEnd();
+    const first = dayStart(end) - (state.period - 1) * DAY;
+    const days = [];
+    for (let i = 0; i < state.period; i += 1) days.push(kstDay(first + i * DAY + HOUR));
+    const counts = new Map(days.map((day) => [day, 0]));
+    for (const item of notifiedItems()) {
+      const day = kstDay(item.notified_at);
+      if (counts.has(day)) counts.set(day, counts.get(day) + 1);
+    }
+    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    const max = Math.max(1, ...counts.values());
+    const W = days.length * 10;
+    const H = 44;
+    const root = svg("svg", { class: "bars", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
+      "aria-label": `일별 알림 ${days.map((day) => `${day} ${counts.get(day)}건`).join(", ")}` });
+    const defs = svg("defs");
+    const fill = gradient(defs, COLOR.accent, COLOR.accentDeep, true);
+    root.append(defs);
+    days.forEach((day, index) => {
+      const value = counts.get(day);
+      const h = value ? Math.max(3, (value / max) * (H - 2)) : 1.5;
+      root.append(svg("rect", { x: index * 10 + 2, y: H - h, width: 6, height: h, rx: value ? 1.5 : 0,
+        class: value ? "" : "bar-zero", fill: value ? fill : null }, svgTitle(`${day} 알림 ${value}건`)));
+    });
+    return el("div", {}, root, caption(`최근 ${state.period}일 ${fmt(total)}건 · 일별(한국 시간)`));
+  }
+
+  function renderKpis() {
+    const box = $("kpis");
+    if (!state.board) {
+      box.replaceChildren(
+        kpiCard("전체 매칭", NONE, "", matchesSpark()),
+        kpiCard("긴급", NONE, "", miniEmpty(), "kpi-urgent"),
+        kpiCard("확인 필요", NONE, "", miniEmpty()),
+        kpiCard("슬랙 알림", NONE, "", miniEmpty()));
+      return;
+    }
+    const all = items();
+    const current = all.filter((item) => item.current !== false).length;
+    const urgent = all.filter((item) => item.priority === "urgent");
+    const urgentConfirmed = urgent.filter(isConfirmed).length;
+    const review = all.filter((item) => !isConfirmed(item));
+    const reviewByAsset = new Map();
+    for (const item of review) {
+      const id = str(assetOf(item).id) || "–";
+      reviewByAsset.set(id, (reviewByAsset.get(id) || 0) + 1);
+    }
+    const top = [...reviewByAsset.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    const notified = notifiedItems();
+
+    box.replaceChildren(
+      kpiCard("전체 매칭", `${fmt(all.length)}건`, `현재 실행 ${fmt(current)} · 이전 기록 ${fmt(all.length - current)}`, matchesSpark()),
+      kpiCard("긴급", `${fmt(urgent.length)}건`, `확정 ${fmt(urgentConfirmed)} · 확인 필요 ${fmt(urgent.length - urgentConfirmed)}`,
+        urgent.length ? ratioMeter(urgentConfirmed / urgent.length, `긴급 중 확정 ${pct(urgentConfirmed, urgent.length)}%`) : miniEmpty(),
+        "kpi-urgent"),
+      kpiCard("확인 필요", `${fmt(review.length)}건`, `전체 매칭의 ${pct(review.length, all.length)}%`,
+        top ? ring(top[1] / review.length, `${pct(top[1], review.length)}%`, `확인 필요 중 ${top[0]} ${fmt(top[1])}건`) : miniEmpty()),
+      kpiCard("슬랙 알림", `${fmt(notified.length)}건`,
+        notified.length ? `마지막 ${kst(notified[0].notified_at)}` : "보낸 알림 없음", dailyAlertBars()));
+  }
+
+  // ------------------------------------------------------------------ 개요: 위험 현황·자산별 매칭·자산 타일
+
+  function gauge(fraction, label) {
+    const value = Math.max(0, Math.min(1, isNum(fraction) ? fraction : 0));
+    const root = svg("svg", { class: "gauge", viewBox: "0 0 200 116", role: "img", "aria-label": `${label} ${Math.round(value * 100)}%` });
+    const defs = svg("defs");
+    const arc = "M20,100 A80,80 0 0 1 180,100";
+    root.append(defs,
+      svg("path", { d: arc, class: "gauge-track", pathLength: 100 }),
+      svg("path", { d: arc, class: "gauge-value", pathLength: 100, stroke: gradient(defs, COLOR.accentDeep, COLOR.accent),
+        "stroke-dasharray": `${(value * 100).toFixed(2)} 100` }),
+      svg("text", { class: "gauge-num", x: 100, y: 88, "text-anchor": "middle" }, `${Math.round(value * 100)}%`),
+      svg("text", { class: "gauge-label", x: 100, y: 110, "text-anchor": "middle" }, label));
+    return root;
+  }
+
+  function renderRisk() {
+    const box = $("risk-body");
+    if (!state.board) return box.replaceChildren(empty());
+    const all = items();
+    const urgent = all.filter((item) => item.priority === "urgent");
+    const urgentConfirmed = urgent.filter(isConfirmed).length;
+    const confirmed = all.filter(isConfirmed).length;
+    const kev = all.filter((item) => item.in_kev === true).length;
+    const ransomware = all.filter((item) => item.ransomware === true).length;
+    const eolMatches = all.filter((item) => assetOf(item).eol === true).length;
+    const big = (label, value, note, cls) => el("div", { cls: "big " + (cls || "") },
+      el("p", { cls: "big-label", text: label }),
+      el("p", { cls: "big-value", text: fmt(value) }),
+      el("p", { cls: "big-note", text: note }));
+    box.replaceChildren(
+      el("div", { cls: "risk-grid" },
+        el("div", { cls: "big-pair" },
+          big("긴급", urgent.length, `그중 확정 ${fmt(urgentConfirmed)}건`, "big-accent"),
+          big("확정", confirmed, `전체 ${fmt(all.length)}건 중`)),
+        el("div", { cls: "gauge-box" }, gauge(all.length ? confirmed / all.length : 0, "확정 비율"))),
+      el("div", { cls: "risk-facts" },
+        kv("KEV 포함", `${fmt(kev)}건`),
+        kv("랜섬웨어 사용", `${fmt(ransomware)}건`),
+        kv("지원 종료 자산", `${fmt(eolMatches)}건`)));
+  }
+
+  function stackBar(confirmed, review, max, label) {
+    const root = svg("svg", { class: "stack", viewBox: "0 0 100 10", preserveAspectRatio: "none", role: "img", "aria-label": label });
+    const defs = svg("defs");
+    const wc = max ? (confirmed / max) * 100 : 0;
+    const wr = max ? (review / max) * 100 : 0;
+    root.append(defs,
+      svg("rect", { class: "track", x: 0, y: 0, width: 100, height: 10, rx: 2 }),
+      svg("rect", { x: 0, y: 0, width: wc, height: 10, fill: gradient(defs, COLOR.confirmedA, COLOR.confirmedB) }),
+      svg("rect", { x: wc, y: 0, width: wr, height: 10, fill: gradient(defs, COLOR.reviewA, COLOR.reviewB) }),
+      svgTitle(label));
+    return root;
+  }
+
+  function renderAssetBars() {
+    const box = $("assetbars-body");
+    if (!state.board) return box.replaceChildren(empty());
+    const stats = assetStats().filter((stat) => stat.total > 0).sort(byTotal);
+    if (!stats.length) return box.replaceChildren(empty("매칭 없음"));
+    const rows = stats.slice(0, 8).map((stat) => ({ id: str(stat.asset.id), confirmed: stat.confirmed, review: stat.review, total: stat.total, asset: stat.asset.id }));
+    const rest = stats.slice(8);
+    if (rest.length) {
+      rows.push({
+        id: `기타 ${rest.length}개`,
+        confirmed: rest.reduce((sum, stat) => sum + stat.confirmed, 0),
+        review: rest.reduce((sum, stat) => sum + stat.review, 0),
+        total: rest.reduce((sum, stat) => sum + stat.total, 0),
+        asset: null,
+      });
+    }
+    const max = Math.max(...rows.map((row) => row.total));
+    box.replaceChildren(el("div", { cls: "abars" }, ...rows.map((row) => {
+      const label = `${row.id}: 확정 ${row.confirmed}, 확인 필요 ${row.review}`;
+      const name = row.asset === null
+        ? el("span", { cls: "abar-id muted", text: row.id })
+        : button({ cls: "abar-id link-btn", text: row.id, title: `${row.id} 취약점 보기` }, () => openVulns({ asset: str(row.asset) }));
+      return el("div", { cls: "abar" },
+        name,
+        stackBar(row.confirmed, row.review, max, label),
+        el("span", { cls: "abar-num" },
+          el("strong", { text: fmt(row.total) }),
+          el("span", { cls: "muted", text: ` · 확정 ${fmt(row.confirmed)}` })));
+    })));
+  }
+
+  function renderTiles() {
+    const box = $("tiles-body");
+    if (!state.board) return box.replaceChildren(empty());
+    const stats = assetStats().sort(byTotal).slice(0, 6);
+    if (!stats.length) return box.replaceChildren(empty());
+    box.replaceChildren(...stats.map((stat) => {
+      const asset = stat.asset;
+      const group = GROUP_LABEL[asset.group] || (asset.group ? str(asset.group) : `그룹 ${NONE}`);
+      const eol = asset.eol === true ? badge("지원 종료", "b-eol") : (asset.eol === false ? badge("지원 중", "b-muted") : badge(`지원 ${NONE}`, "b-muted"));
+      return button({ cls: "tile", title: `${str(asset.id)} 취약점 보기` }, () => openVulns({ asset: str(asset.id) }),
+        el("div", { cls: "tile-top" }, el("span", { cls: "tile-id", text: str(asset.id) || "–" }), eol),
+        el("div", { cls: "tile-name", text: assetName(asset) || "–" }),
+        el("div", { cls: "tile-bottom" },
+          el("span", { cls: "tile-group", text: group }),
+          el("span", { cls: "tile-count" }, el("strong", { text: fmt(stat.total) }), " 매칭")));
+    }));
+  }
+
+  // ------------------------------------------------------------------ 개요: 매칭 추이(선 그래프)
+
+  function niceMax(value) {
+    if (value <= 0) return 1;
+    const power = 10 ** Math.floor(Math.log10(value));
+    for (const step of [1, 2, 2.5, 5, 10]) {
+      if (step * power >= value * 1.08) return step * power;
+    }
+    return 10 * power;
+  }
+
+  function upperBound(sorted, value) {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sorted[mid] <= value) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function dayTicks(root, t0, t1, x, top, bottom) {
+    const step = state.period > 7 ? 5 : 1;
+    for (let t = dayStart(t0) + DAY, i = 0; t <= t1; t += DAY, i += 1) {
+      if (i % step) continue;
+      const px = x(t);
+      root.append(
+        svg("line", { class: "grid-v", x1: px, x2: px, y1: top, y2: bottom }),
+        svg("text", { class: "axis", x: px, y: bottom + 16, "text-anchor": "middle" }, kstMonthDay(t)));
+    }
+  }
+
+  function chartWidth(box) {
+    return Math.max(260, Math.floor(box.clientWidth || 0));
+  }
+
+  function renderTrend() {
+    const box = $("trend-body");
+    const legend = $("trend-legend");
+    $("trend-note").textContent = `최근 ${state.period}일 · 마우스를 올리면 값`;
+    const firsts = items().map((item) => toTime(item.first_seen)).filter((time) => time !== null).sort((a, b) => a - b);
+    const confirmedPoints = runList()
+      .map((run) => [toTime(run.started_at), run.confirmed])
+      .filter(([time, value]) => time !== null && isNum(value))
+      .sort((a, b) => a[0] - b[0]);
+    legend.replaceChildren(
+      legendKey("누적 매칭", "k-line-accent"),
+      confirmedPoints.length ? legendKey("확정", "k-line-white") : legendKey(`확정: ${NONE}`, "k-none"),
+      legendKey("운영 시작", "k-baseline"));
+    if (!state.board && !confirmedPoints.length) return box.replaceChildren(empty());
+    if (!firsts.length && !confirmedPoints.length) return box.replaceChildren(empty());
+
+    const [t0, t1] = periodRange();
+    const W = chartWidth(box);
+    const H = 230;
+    const P = { l: 42, r: 14, t: 18, b: 26 };
+    const cumAt = (time) => upperBound(firsts, time);
+    const confirmedAt = (time) => {
+      let value = null;
+      for (const [at, count] of confirmedPoints) {
+        if (at <= time) value = count;
+        else break;
+      }
+      return value;
+    };
+    const yTop = niceMax(Math.max(cumAt(t1), ...confirmedPoints.map((point) => point[1]), 1));
+    const x = (time) => P.l + ((time - t0) / (t1 - t0)) * (W - P.l - P.r);
+    const y = (value) => P.t + (1 - value / yTop) * (H - P.t - P.b);
+    const root = svg("svg", { class: "chart", width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `매칭 추이 최근 ${state.period}일. 현재 누적 ${cumAt(t1)}건` });
+    const defs = svg("defs");
+    root.append(defs);
+
+    for (let i = 0; i <= 4; i += 1) {
+      const value = (yTop / 4) * i;
+      root.append(
+        svg("line", { class: i ? "grid-h" : "axis-line", x1: P.l, x2: W - P.r, y1: y(value), y2: y(value) }),
+        svg("text", { class: "axis", x: P.l - 8, y: y(value) + 4, "text-anchor": "end" }, fmt(Math.round(value))));
+    }
+    dayTicks(root, t0, t1, x, P.t, H - P.b);
+
+    if (firsts.length) {
+      let d = `M${x(t0).toFixed(1)},${y(cumAt(t0)).toFixed(1)}`;
+      let previous = null;
+      for (const time of firsts) {
+        if (time <= t0 || time > t1 || time === previous) continue;
+        previous = time;
+        d += `H${x(time).toFixed(1)}V${y(cumAt(time)).toFixed(1)}`;
+      }
+      d += `H${x(t1).toFixed(1)}`;
+      root.append(
+        svg("path", { d: `${d}V${y(0).toFixed(1)}H${x(t0).toFixed(1)}Z`, fill: gradient(defs, COLOR.accent, COLOR.accent, true, 0.28, 0) }),
+        svg("path", { d, class: "line-accent" }));
+    }
+
+    const inRange = confirmedPoints.filter(([time]) => time > t0 && time <= t1);
+    const startConfirmed = confirmedAt(t0);
+    if (inRange.length || startConfirmed !== null) {
+      let d = "";
+      let value = startConfirmed;
+      if (value !== null) d = `M${x(t0).toFixed(1)},${y(value).toFixed(1)}`;
+      for (const [time, count] of inRange) {
+        d += d ? `H${x(time).toFixed(1)}V${y(count).toFixed(1)}` : `M${x(time).toFixed(1)},${y(count).toFixed(1)}`;
+        value = count;
+      }
+      d += `H${x(t1).toFixed(1)}`;
+      root.append(svg("path", { d, class: "line-white" }));
+      for (const [time, count] of inRange) {
+        root.append(svg("circle", { class: "pt-white", cx: x(time), cy: y(count), r: 2.6 }));
       }
     }
 
-    const table = $("recent-runs");
-    table.replaceChildren();
-    headerRow(table, ["번호", "방식", "시작", "지연", "신규", "알림", "결과"], [0, 3, 4, 5]);
-    const tbody = el("tbody");
-    const recent = runList().slice(0, 10);
-    for (const run of recent) {
-      tbody.append(el("tr", {},
-        el("td", { cls: "num", text: run.number === null || run.number === undefined ? "—" : `#${run.number}` }),
-        el("td", { text: TRIGGER_LABEL[run.trigger] || run.trigger || "—" }),
-        el("td", { cls: "nowrap", text: kst(run.started_at) }),
-        el("td", { cls: "num", text: duration(run.delay_seconds) }),
-        el("td", { cls: "num", text: run.baseline ? "기준선" : (run.new_matches ?? "—") }),
-        el("td", { cls: "num", text: run.alerts_sent ?? "—" }),
-        el("td", {}, runResultBadge(run))));
+    const baseline = toTime(state.board && state.board.baseline_at);
+    if (baseline !== null && baseline >= t0 && baseline <= t1) {
+      const px = x(baseline);
+      root.append(
+        svg("line", { class: "baseline", x1: px, x2: px, y1: P.t - 6, y2: H - P.b }),
+        svg("text", { class: "baseline-text", x: Math.min(px + 5, W - P.r - 52), y: P.t + 4 }, "운영 시작"));
     }
-    if (!recent.length) tbody.append(el("tr", {}, el("td", { cls: "empty", text: "기록 없음" })));
-    table.append(tbody);
+
+    const guide = svg("line", { class: "guide", x1: -10, x2: -10, y1: P.t, y2: H - P.b });
+    const hit = svg("rect", { class: "hit", x: P.l, y: P.t, width: Math.max(0, W - P.l - P.r), height: H - P.t - P.b });
+    root.append(guide, hit);
+    hit.addEventListener("pointermove", (event) => {
+      const rect = root.getBoundingClientRect();
+      const px = Math.max(P.l, Math.min(W - P.r, event.clientX - rect.left));
+      const time = t0 + ((px - P.l) / (W - P.l - P.r)) * (t1 - t0);
+      guide.setAttribute("x1", px);
+      guide.setAttribute("x2", px);
+      const confirmed = confirmedAt(time);
+      showTip(event.clientX, event.clientY, [
+        `${kst(time)} KST`,
+        `누적 매칭 ${fmt(cumAt(time))}건`,
+        `확정 ${confirmed === null ? NONE : fmt(confirmed) + "건"}`,
+      ]);
+    });
+    hit.addEventListener("pointerleave", () => {
+      guide.setAttribute("x1", -10);
+      guide.setAttribute("x2", -10);
+      hideTip();
+    });
+    box.replaceChildren(root);
   }
 
-  function renderRules() {
-    const table = $("rules");
-    table.replaceChildren();
+  // ------------------------------------------------------------------ 개요: 히트맵
+
+  function heatLevel(value, max) {
+    const ratio = Math.sqrt(value / (max || 1)); // 한 자산에 몰린 칸이 나머지를 모두 옅게 만들지 않도록 제곱근으로 나눈다
+    if (ratio <= 0.25) return 1;
+    if (ratio <= 0.5) return 2;
+    if (ratio <= 0.75) return 3;
+    return 4;
+  }
+
+  function renderHeat() {
+    const box = $("heat-body");
+    if (!state.board) return box.replaceChildren(empty());
+    const stats = assetStats().sort(byTotal);
+    if (!stats.length) return box.replaceChildren(empty());
+    const max = Math.max(1, ...stats.flatMap((stat) => PRIORITIES.map((p) => stat.by[p] || 0)));
+    const grid = el("div", { cls: "heat" });
+    grid.append(el("span", { cls: "heat-corner", text: "자산" }),
+      ...PRIORITIES.map((p) => el("span", { cls: "heat-col", text: PRIORITY_LABEL[p] })));
+    for (const stat of stats) {
+      const id = str(stat.asset.id);
+      grid.append(el("span", { cls: "heat-asset", text: id || "–", title: assetName(stat.asset) }));
+      for (const p of PRIORITIES) {
+        const value = stat.by[p] || 0;
+        if (!value) {
+          grid.append(el("span", { cls: "heat-cell l0", text: "·" }));
+          continue;
+        }
+        grid.append(button({ cls: `heat-cell l${heatLevel(value, max)}`, text: fmt(value), title: `${id} · ${PRIORITY_LABEL[p]} ${value}건 보기` },
+          () => openVulns({ asset: id, priority: p })));
+      }
+    }
+    box.replaceChildren(grid,
+      el("div", { cls: "legend heat-legend" },
+        el("span", { cls: "muted", text: "적음" }),
+        ...[1, 2, 3, 4].map((level) => el("span", { cls: `heat-swatch l${level}` })),
+        el("span", { cls: "muted", text: "많음" })));
+  }
+
+  // ------------------------------------------------------------------ 개요: 예약 실행 타임라인
+
+  function renderTimeline() {
+    const box = $("timeline-body");
+    const stats = $("timeline-stats");
+    const next = $("timeline-next");
+    const cron = $("timeline-cron");
+    if (!state.runs) {
+      stats.replaceChildren();
+      cron.textContent = "";
+      next.textContent = `다음 실행: ${NONE}`;
+      return box.replaceChildren(empty());
+    }
+    const s = summary() || {};
+    cron.textContent = s.schedule ? `cron ${str(s.schedule)} (UTC) · 최근 ${state.period}일` : `최근 ${state.period}일`;
+    const stat = (label, value, warn) => el("div", { cls: "stat" + (warn ? " warn" : "") },
+      el("span", { cls: "stat-label", text: label }), el("span", { cls: "stat-value", text: value }));
+    stats.replaceChildren(
+      stat("예정", isNum(s.expected) ? `${s.expected}회` : "–"),
+      stat("실행", isNum(s.observed) ? `${s.observed}회` : "–"),
+      stat("누락", isNum(s.missed) ? `${s.missed}회` : "–", isNum(s.missed) && s.missed > 0),
+      stat("평균 지연", duration(s.average_delay_seconds), isNum(s.average_delay_seconds) && s.average_delay_seconds > 1800),
+      stat("최대 지연", duration(s.max_delay_seconds)));
+    const nextTime = toTime(s.next_slot);
+    next.textContent = `다음 실행: ${nextTime === null ? NONE : kst(nextTime) + " KST"}` +
+      (s.since ? ` · 위 수치는 ${kst(s.since)}부터 집계` : "");
+
+    const runs = runList();
+    const missed = new Set((Array.isArray(s.missed_slots) ? s.missed_slots : []).map(toTime).filter((time) => time !== null));
+    const bySlot = new Map();
+    for (const run of runs) {
+      const slot = toTime(run.scheduled_for);
+      if (slot !== null) bySlot.set(slot, run);
+    }
+    // slots가 없으면(version 1) 실행 기록의 예정 시각과 누락 시각으로만 그린다.
+    const slotSource = Array.isArray(s.slots) ? s.slots.map(toTime) : [...bySlot.keys(), ...missed];
+    const slots = [...new Set([...slotSource, ...bySlot.keys()].filter((time) => time !== null))].sort((a, b) => a - b);
+    const runTimes = runs.map((run) => toTime(run.started_at)).filter((time) => time !== null);
+    const firstRun = runTimes.length ? Math.min(...runTimes) : null;
+
+    const [t0, end] = periodRange();
+    const t1 = Math.max(end, nextTime ?? 0) + 2 * HOUR;
+    const W = chartWidth(box);
+    const H = 150;
+    const P = { l: 44, r: 16, t: 14, b: 26 };
+    const laneA = 44;
+    const laneB = 92;
+    const x = (time) => P.l + ((time - t0) / (t1 - t0)) * (W - P.l - P.r);
+    const inside = (time) => time !== null && time >= t0 && time <= t1;
+    const root = svg("svg", { class: "chart timeline", width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img",
+      "aria-label": `예약 실행 타임라인 최근 ${state.period}일` });
+    const defs = svg("defs");
+    const delayFill = gradient(defs, COLOR.accent, COLOR.accent, false, 0.25, 0.75);
+    root.append(defs,
+      svg("text", { class: "lane-label", x: 0, y: laneA + 4 }, "예약"),
+      svg("text", { class: "lane-label", x: 0, y: laneB + 4 }, "실행"),
+      svg("line", { class: "lane", x1: P.l, x2: W - P.r, y1: laneA, y2: laneA }),
+      svg("line", { class: "lane", x1: P.l, x2: W - P.r, y1: laneB, y2: laneB }),
+      svg("line", { class: "axis-line", x1: P.l, x2: W - P.r, y1: H - P.b, y2: H - P.b }));
+    dayTicks(root, t0, t1, x, P.t, H - P.b);
+
+    let drawn = 0;
+    for (const slot of slots) {
+      if (!inside(slot)) continue;
+      drawn += 1;
+      const run = bySlot.get(slot);
+      const px = x(slot);
+      if (run) {
+        const started = toTime(run.started_at);
+        const failed = run.result !== "success";
+        const tip = `예약 ${kst(slot)} → 실행 ${kst(started)} · 지연 ${duration(run.delay_seconds)} · ${failed ? "실패" : "성공"}`;
+        root.append(svg("circle", { class: "slot-ok", cx: px, cy: laneA, r: 4 }, svgTitle(tip)));
+        if (started !== null) {
+          const sx = x(Math.min(started, t1));
+          root.append(
+            svg("line", { class: "conn", x1: px, x2: px, y1: laneA + 5, y2: laneB - 5 }),
+            svg("rect", { x: px, y: laneB - 4, width: Math.max(2, sx - px), height: 8, rx: 2, fill: delayFill }, svgTitle(tip)),
+            svg("circle", { class: failed ? "run-fail" : "run-ok", cx: sx, cy: laneB, r: 4.5 }, svgTitle(tip)));
+        }
+      } else if (missed.has(slot) || (firstRun !== null && slot >= firstRun)) {
+        root.append(svg("g", { class: "missed" },
+          svg("line", { x1: px - 4, x2: px + 4, y1: laneA - 4, y2: laneA + 4 }),
+          svg("line", { x1: px - 4, x2: px + 4, y1: laneA + 4, y2: laneA - 4 }),
+          svg("circle", { class: "missed-hit", cx: px, cy: laneA, r: 6 }),
+          svgTitle(`예약 ${kst(slot)} · 누락`)));
+      } else {
+        root.append(svg("circle", { class: "slot-unknown", cx: px, cy: laneA, r: 3.5 }, svgTitle(`예약 ${kst(slot)} · 실행 기록 범위 밖`)));
+      }
+    }
+    for (const run of runs) {
+      if (toTime(run.scheduled_for) !== null) continue;
+      const started = toTime(run.started_at);
+      if (!inside(started)) continue;
+      drawn += 1;
+      const px = x(started);
+      const failed = run.result !== "success";
+      root.append(svg("path", { class: failed ? "manual manual-fail" : "manual", d: `M${px},${laneB - 6}L${px + 6},${laneB}L${px},${laneB + 6}L${px - 6},${laneB}Z` },
+        svgTitle(`${TRIGGER_LABEL[run.trigger] || "수동"} 실행 ${kst(started)}${run.baseline ? " · 기준선" : ""} · ${failed ? "실패" : "성공"}`)));
+    }
+    if (inside(nextTime)) {
+      const px = x(nextTime);
+      root.append(
+        svg("circle", { class: "next", cx: px, cy: laneA, r: 5.5 }, svgTitle(`다음 예약 ${kst(nextTime)}`)),
+        svg("text", { class: "next-text", x: px, y: laneA - 12, "text-anchor": "middle" }, "다음"));
+    }
+    if (!drawn && !inside(nextTime)) {
+      root.append(svg("text", { class: "axis", x: (P.l + W - P.r) / 2, y: (laneA + laneB) / 2 + 4, "text-anchor": "middle" },
+        `최근 ${state.period}일 실행 ${NONE}`));
+    }
+    box.replaceChildren(root);
+  }
+
+  // ------------------------------------------------------------------ 개요: 피드 수집·알림 규칙·최근 실행
+
+  function renderFeeds() {
+    const box = $("feeds-body");
+    const f = feeds();
+    const parts = [];
+    if (!state.board) {
+      parts.push(empty());
+    } else {
+      const count = (value) => (isNum(value) ? `${fmt(value)}건` : NONE);
+      const range = f && (f.nvd_from || f.nvd_to) ? `${kst(f.nvd_from)} ~ ${kst(f.nvd_to)}` : NONE;
+      parts.push(el("div", { cls: "kv-grid" },
+        kv("KEV 목록", count(f && f.kev_count)),
+        kv("NVD 수집", count(f && f.nvd_count)),
+        kv("NVD 캐시", count(f && f.cache_count)),
+        kv("NVD 수집 시각", kst(state.board.nvd_collected_at, NONE)),
+        kv("NVD 조회 범위", range, "kv-wide")));
+    }
+    const runs = runList().slice().reverse()
+      .filter((run) => run.collected && typeof run.collected === "object" &&
+        ["kev", "nvd", "requeried"].some((key) => isNum(run.collected[key])))
+      .slice(0, 5);
+    parts.push(el("h3", { cls: "sub-title", text: "실행별 수집 수" }));
+    if (!runs.length) {
+      parts.push(empty());
+    } else {
+      const table = el("table", { cls: "tbl compact" });
+      headerRow(table, ["시작", "KEV", "NVD", "재조회"], [1, 2, 3]);
+      table.append(el("tbody", {}, ...runs.map((run) => el("tr", {},
+        el("td", { cls: "nowrap", text: kstShort(run.started_at) }),
+        ...["kev", "nvd", "requeried"].map((key) => el("td", { cls: "num", text: isNum(run.collected[key]) ? fmt(run.collected[key]) : "–" }))))));
+      parts.push(el("div", { cls: "table-wrap" }, table));
+    }
+    box.replaceChildren(...parts);
+  }
+
+  function rulesTable(compact) {
+    const table = el("table", { cls: "tbl" + (compact ? " compact" : "") });
     headerRow(table, ["우선순위", "확정", "확인 필요"]);
-    const rules = (state.board && state.board.rules) || {};
-    const tbody = el("tbody");
-    for (const priority of PRIORITIES) {
+    const rules = (state.board && state.board.rules && typeof state.board.rules === "object") ? state.board.rules : {};
+    table.append(el("tbody", {}, ...PRIORITIES.map((priority) => {
       const allowed = Array.isArray(rules[priority]) ? rules[priority] : [];
-      const row = el("tr", {}, el("td", {}, priorityBadge(priority)));
-      for (const status of STATUSES) {
-        row.append(el("td", { cls: allowed.includes(status) ? "" : "muted", text: allowed.includes(status) ? "알림" : "알리지 않음" }));
-      }
-      tbody.append(row);
-    }
-    table.append(tbody);
-    const days = state.board && state.board.unscored_max_age_days;
-    $("rules-note").textContent =
-      `평가 전(EPSS·CVSS 모두 없음)은 게시 ${days ?? "?"}일 이내면 보류하고, 지나면 낮음으로 처리한다. ` +
-      "같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다. 확인 필요는 알림에 눈에 띄게 표시한다.";
+      return el("tr", {},
+        el("td", {}, priorityBadge(priority)),
+        ...STATUSES.map((status) => el("td", { cls: allowed.includes(status) ? "on-cell" : "muted",
+          text: allowed.includes(status) ? "알림" : "알리지 않음" })));
+    })));
+    return table;
   }
 
-  // ------------------------------------------------------------------ 취약점 목록
+  function resultBadge(run) {
+    if (run.result === "success") return badge(run.baseline ? "기준선" : "성공", run.baseline ? "b-muted" : "b-ok");
+    return badge("실패", "b-fail", run.error ? str(run.error) : "");
+  }
+
+  function renderRulesRuns() {
+    const box = $("rulesruns-body");
+    const parts = [];
+    parts.push(state.board ? el("div", { cls: "table-wrap" }, rulesTable(true)) : empty());
+    parts.push(el("h3", { cls: "sub-title", text: "최근 실행" }));
+    const recent = runList().slice().reverse().slice(0, 6);
+    if (!recent.length) {
+      parts.push(empty());
+    } else {
+      const table = el("table", { cls: "tbl compact" });
+      headerRow(table, ["시작", "방식", "지연", "매칭", "신규", "알림", "결과"], [2, 3, 4, 5]);
+      table.append(el("tbody", {}, ...recent.map((run) => el("tr", {},
+        el("td", { cls: "nowrap", text: kstShort(run.started_at) }),
+        el("td", { text: TRIGGER_LABEL[run.trigger] || str(run.trigger) || "–" }),
+        el("td", { cls: "num nowrap", text: duration(run.delay_seconds) }),
+        el("td", { cls: "num", text: fmt(run.matches) }),
+        el("td", { cls: "num", text: fmt(run.new_matches) }),
+        el("td", { cls: "num", text: fmt(run.alerts_sent) }),
+        el("td", {}, resultBadge(run))))));
+      parts.push(el("div", { cls: "table-wrap" }, table));
+    }
+    box.replaceChildren(...parts);
+  }
+
+  // ------------------------------------------------------------------ 취약점
+
+  function option(value, text) {
+    const node = el("option", { text });
+    node.value = value;
+    return node;
+  }
 
   function setupFilters() {
-    const priority = $("f-priority");
-    priority.replaceChildren(el("option", { text: "전체" }));
-    priority.firstChild.value = "";
-    for (const p of PRIORITIES) {
-      const option = el("option", { text: PRIORITY_LABEL[p] });
-      option.value = p;
-      priority.append(option);
-    }
-    const asset = $("f-asset");
-    asset.replaceChildren(el("option", { text: "전체" }));
-    asset.firstChild.value = "";
-    for (const a of assets()) {
-      const option = el("option", { text: [a.id, a.product, a.version].filter(Boolean).join(" · ") });
-      option.value = a.id;
-      asset.append(option);
-    }
-    priority.addEventListener("change", () => { state.filters.priority = priority.value; renderVulns(); });
-    asset.addEventListener("change", () => { state.filters.asset = asset.value; renderVulns(); });
-    $("f-search").addEventListener("input", (event) => { state.filters.search = event.target.value; renderVulns(); });
-    $("f-hide-review").addEventListener("change", (event) => { state.filters.hideReview = event.target.checked; renderVulns(); });
+    const f = state.filters;
+    $("f-priority").replaceChildren(option("", "전체"), ...PRIORITIES.map((p) => option(p, PRIORITY_LABEL[p])));
+    $("f-status").replaceChildren(option("", "전체"), ...STATUSES.map((s) => option(s, STATUS_LABEL[s])));
+    $("f-sort").replaceChildren(...Object.entries(SORTS).map(([key, label]) => option(key, label)));
+    $("f-asset").replaceChildren(option("", "전체"),
+      ...assets().map((asset) => option(str(asset.id), [asset.id, asset.product, asset.version].map(str).filter(Boolean).join(" · "))));
+    const bind = (id, key, read) => $(id).addEventListener("change", (event) => {
+      f[key] = read(event.target);
+      renderVulns();
+    });
+    bind("f-priority", "priority", (node) => node.value);
+    bind("f-asset", "asset", (node) => node.value);
+    bind("f-status", "status", (node) => node.value);
+    bind("f-sort", "sort", (node) => node.value);
+    bind("f-hide-review", "hideReview", (node) => node.checked);
+    $("f-reset").addEventListener("click", () => {
+      Object.assign(f, { priority: "", asset: "", status: "", hideReview: false, search: "", sort: "priority" });
+      syncFilterControls();
+      renderVulns();
+    });
   }
 
   function syncFilterControls() {
-    $("f-priority").value = state.filters.priority;
-    $("f-asset").value = state.filters.asset;
-    $("f-search").value = state.filters.search;
-    $("f-hide-review").checked = state.filters.hideReview;
+    const f = state.filters;
+    $("f-priority").value = f.priority;
+    $("f-asset").value = f.asset;
+    $("f-status").value = f.status;
+    $("f-sort").value = f.sort;
+    $("f-hide-review").checked = f.hideReview;
+    for (const id of ["q-side", "q-top"]) {
+      if ($(id).value !== f.search) $(id).value = f.search;
+    }
+  }
+
+  function compareBy(keys) {
+    return (a, b) => {
+      for (const key of keys) {
+        const va = key(a);
+        const vb = key(b);
+        if (va < vb) return -1;
+        if (va > vb) return 1;
+      }
+      return 0;
+    };
+  }
+
+  function sortItems(list) {
+    const rank = (item) => {
+      const index = PRIORITIES.indexOf(item.priority);
+      return index < 0 ? PRIORITIES.length : index;
+    };
+    const cve = (item) => str(item.cve_id);
+    const asset = (item) => str(assetOf(item).id);
+    const numberDesc = (field) => (item) => -(isNum(item[field]) ? item[field] : -1);
+    const keys = {
+      priority: [rank, (item) => (isConfirmed(item) ? 0 : 1), numberDesc("epss"), numberDesc("cvss"), cve, asset],
+      epss: [numberDesc("epss"), rank, cve, asset],
+      cvss: [numberDesc("cvss"), rank, cve, asset],
+      recent: [(item) => -(toTime(item.first_seen) ?? 0), rank, cve, asset],
+      cve: [cve, asset],
+    }[state.filters.sort] || [rank, cve, asset];
+    return list.slice().sort(compareBy(keys));
+  }
+
+  function filteredItems() {
+    const f = state.filters;
+    const query = f.search.trim().toLowerCase();
+    return sortItems(items()).filter((item) =>
+      (!f.priority || item.priority === f.priority) &&
+      (!f.asset || str(assetOf(item).id) === f.asset) &&
+      (!f.status || (f.status === "confirmed" ? isConfirmed(item) : !isConfirmed(item))) &&
+      (!f.hideReview || isConfirmed(item)) &&
+      (!query || str(item.cve_id).toLowerCase().includes(query) || str(item.title).toLowerCase().includes(query)));
+  }
+
+  function itemKey(item) {
+    return `${str(item.cve_id)}|${str(assetOf(item).id)}`;
+  }
+
+  function aiSummaryNode() {
+    // 2단계 데이터(loadStage2)의 결과만 본다. 지금은 항상 null이다.
+    const text = state.stage2 ? "AI 요약(참고용) · 데이터 형식 연결 전" : "AI 요약(참고용) · 2단계 진행 중";
+    return el("div", { cls: "ai-slot" }, el("span", { cls: "badge b-stage" , text: "2단계" }), el("span", { text }));
+  }
+
+  function detailNode(item) {
+    const asset = assetOf(item);
+    const flags = [];
+    if (item.in_kev === true) flags.push("KEV 포함");
+    if (item.ransomware === true) flags.push("랜섬웨어 사용 알려짐");
+    return el("div", { cls: "detail" },
+      el("div", { cls: "detail-main" },
+        el("p", { cls: "detail-label", text: "근거" }),
+        el("p", { cls: "detail-basis" },
+          el("span", { cls: "basis", text: BASIS_LABEL[item.basis] || str(item.basis) || "–" }),
+          item.evidence ? el("span", { cls: "evidence", text: str(item.evidence) }) : null),
+        el("p", { cls: "detail-label", text: "제목" }),
+        el("p", { cls: "detail-title", text: str(item.title) || "–" }),
+        aiSummaryNode()),
+      el("div", { cls: "detail-side" },
+        kv("처음 발견", kst(item.first_seen)),
+        kv("마지막 확인", kst(item.last_seen)),
+        kv("알림 보냄", item.notified_at ? kst(item.notified_at) : "보내지 않음"),
+        kv("자산", `${str(asset.id) || "–"} · ${assetName(asset) || "–"}${asset.eol === true ? " · 지원 종료" : ""}`),
+        kv("KEV", flags.length ? flags.join(" · ") : (item.in_kev === false ? "미포함" : "–")),
+        kv("EPSS · CVSS", `${fixed(item.epss, 3)} · ${fixed(item.cvss, 1)}`)));
   }
 
   function renderVulns() {
-    const f = state.filters;
-    const query = f.search.trim().toLowerCase();
-    const list = sortItems(items()).filter((item) =>
-      (!f.priority || item.priority === f.priority) &&
-      (!f.asset || (item.asset && item.asset.id === f.asset)) &&
-      (!f.hideReview || item.status !== "review") &&
-      (!query || String(item.cve_id).toLowerCase().includes(query) || String(item.title || "").toLowerCase().includes(query)));
-    $("f-count").textContent = `${list.length}건 표시 / 전체 ${items().length}건`;
-
-    const table = $("vulns");
-    table.className = "list vulns stack";
+    const table = $("vuln-table");
+    if (!state.board) {
+      $("f-count").textContent = NONE;
+      table.replaceChildren(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty()))));
+      return;
+    }
+    const list = filteredItems();
+    $("f-count").textContent = `${fmt(list.length)}건 표시 / 전체 ${fmt(items().length)}건`;
     table.replaceChildren();
-    const labels = ["우선순위", "CVE", "자산", "매칭", "근거", "KEV", "EPSS", "CVSS", "제목", "처음 발견", "마지막 확인", "알림"];
-    headerRow(table, labels, [6, 7]);
+    const labels = ["우선순위", "CVE", "자산", "매칭", "KEV", "EPSS", "CVSS", "제목", ""];
+    headerRow(table, labels, [5, 6]);
     const tbody = el("tbody");
     for (const item of list) {
-      const asset = item.asset || {};
+      const asset = assetOf(item);
+      const key = itemKey(item);
+      const open = state.expanded.has(key);
       const kevCell = el("td", { cls: "nowrap", label: "KEV" });
-      if (item.in_kev) kevCell.append(badge("KEV", "kev"));
-      if (item.ransomware) kevCell.append(" ", badge("랜섬웨어", "ransom", "랜섬웨어 캠페인 사용 Known"));
-      if (!item.in_kev && !item.ransomware) kevCell.append(el("span", { cls: "muted", text: item.in_kev === false ? "미포함" : "—" }));
-
-      const cveCell = el("td", { cls: "cve nowrap", label: "CVE" }, nvdLink(item.cve_id));
-      if (item.current === false) cveCell.append(" ", badge("이전 기록", "old", "이번 실행에서는 매칭되지 않았다(NVD 수정분에만 있던 CVE 등). 마지막으로 본 내용"));
-
-      tbody.append(wrapCells(el("tr", {},
+      if (item.in_kev === true) kevCell.append(badge("KEV", "b-kev"));
+      if (item.ransomware === true) kevCell.append(badge("랜섬웨어", "b-ransom"));
+      if (item.in_kev !== true && item.ransomware !== true) kevCell.append(el("span", { cls: "muted", text: item.in_kev === false ? "미포함" : "–" }));
+      const cveCell = el("td", { cls: "nowrap cve", label: "CVE" }, cveNode(item.cve_id));
+      if (item.current === false) cveCell.append(badge("이전 기록", "b-old", "이번 실행 매칭에는 없고 기록에만 남은 항목"));
+      const toggle = button({ cls: "btn-ghost small", text: open ? "닫기" : "상세" }, () => {
+        if (state.expanded.has(key)) state.expanded.delete(key);
+        else state.expanded.add(key);
+        renderVulns();
+      });
+      toggle.setAttribute("aria-expanded", String(open));
+      tbody.append(el("tr", { cls: open ? "is-open" : "" },
         el("td", { label: "우선순위" }, priorityBadge(item.priority)),
         cveCell,
         el("td", { label: "자산" },
-          el("div", { cls: "nowrap", text: asset.id || "—" }),
-          el("div", { cls: "small muted", text: [asset.product, asset.version].filter(Boolean).join(" ") }),
-          asset.eol ? badge("지원 종료", "eol") : null),
+          el("span", { cls: "nowrap", text: str(asset.id) || "–" }),
+          el("span", { cls: "sub muted", text: [asset.product, asset.version].map(str).filter(Boolean).join(" ") })),
         el("td", { label: "매칭" }, statusBadge(item.status)),
-        el("td", { cls: "evidence", label: "근거" },
-          el("span", { cls: "basis", text: BASIS_LABEL[item.basis] || (item.basis ? String(item.basis) : "—") }),
-          item.evidence ? String(item.evidence) : null),
         kevCell,
-        el("td", { cls: "num", label: "EPSS", text: number(item.epss, 3) }),
-        el("td", { cls: "num", label: "CVSS", text: number(item.cvss, 1) }),
-        el("td", { cls: "title", label: "제목", text: item.title || "—" }),
-        el("td", { cls: "nowrap", label: "처음 발견", text: kst(item.first_seen) }),
-        el("td", { cls: "nowrap", label: "마지막 확인", text: kst(item.last_seen) }),
-        el("td", { cls: "nowrap", label: "알림", text: item.notified_at ? kst(item.notified_at) : "—" }))));
+        el("td", { cls: "num", label: "EPSS", text: fixed(item.epss, 3) }),
+        el("td", { cls: "num", label: "CVSS", text: fixed(item.cvss, 1) }),
+        el("td", { cls: "title-cell", label: "제목", text: str(item.title) || "–" }),
+        el("td", { cls: "act" }, toggle)));
+      if (open) {
+        const cell = el("td", { cls: "detail-cell" }, detailNode(item));
+        cell.colSpan = labels.length;
+        tbody.append(el("tr", { cls: "detail-row" }, cell));
+      }
     }
-    if (!list.length) tbody.append(el("tr", {}, el("td", { cls: "empty", text: "조건에 맞는 매칭이 없다." })));
+    if (!list.length) {
+      const cell = el("td", { cls: "empty-cell" }, empty("조건에 맞는 매칭이 없다."));
+      cell.colSpan = labels.length;
+      tbody.append(el("tr", {}, cell));
+    }
     table.append(tbody);
   }
 
   function openVulns(filters) {
-    Object.assign(state.filters, { priority: "", asset: "", search: "", hideReview: false }, filters);
+    Object.assign(state.filters, { priority: "", asset: "", status: "", hideReview: false }, filters);
     syncFilterControls();
     renderVulns();
     location.hash = "#vulns";
   }
 
-  // ------------------------------------------------------------------ 실행 기록
-
-  function renderRuns() {
-    const table = $("runs");
-    table.className = "list runs stack";
-    table.replaceChildren();
-    const labels = ["번호", "방식", "예정 시각", "시작", "종료", "지연", "수집 KEV/NVD/재조회", "매칭", "신규", "재알림", "알림 전송", "결과"];
-    headerRow(table, labels, [0, 5, 7, 8, 9, 10]);
-    const tbody = el("tbody");
-    for (const run of runList()) {
-      const c = run.collected || {};
-      const sent = run.alerts_sent === null || run.alerts_sent === undefined
-        ? "—" : `${run.alerts_sent}건 (메시지 ${run.messages_sent ?? 0})`;
-      tbody.append(el("tr", {},
-        el("td", { cls: "num", label: "번호", text: run.number === null || run.number === undefined ? "—" : `#${run.number}` }),
-        el("td", { label: "방식", text: TRIGGER_LABEL[run.trigger] || run.trigger || "—" }),
-        el("td", { cls: "nowrap", label: "예정 시각", text: run.scheduled_for ? kst(run.scheduled_for) : "—" }),
-        el("td", { cls: "nowrap", label: "시작", text: kst(run.started_at) }),
-        el("td", { cls: "nowrap", label: "종료", text: kst(run.finished_at) }),
-        el("td", { cls: "num", label: "지연", text: duration(run.delay_seconds) }),
-        el("td", { cls: "nowrap", label: "수집", text: [c.kev, c.nvd, c.requeried].map((v) => v ?? "—").join(" / ") }),
-        el("td", { cls: "num", label: "매칭", text: run.matches ?? "—" }),
-        el("td", { cls: "num", label: "신규", text: run.baseline ? "기준선" : (run.new_matches ?? "—") }),
-        el("td", { cls: "num", label: "재알림", text: run.realerts ?? "—" }),
-        el("td", { cls: "num", label: "알림 전송", text: sent }),
-        el("td", { label: "결과" }, runResultBadge(run))));
+  function setupSearch() {
+    for (const id of ["q-side", "q-top"]) {
+      const input = $(id);
+      const apply = () => {
+        state.filters.search = input.value;
+        syncFilterControls();
+        renderVulns();
+        if (route() !== "vulns") location.hash = "#vulns";
+      };
+      input.addEventListener("input", apply);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") apply();
+      });
     }
-    if (!tbody.childElementCount) tbody.append(el("tr", {}, el("td", { cls: "empty", text: "실행 기록 없음" })));
+  }
+
+  // ------------------------------------------------------------------ 자산
+
+  function renderAssets() {
+    const table = $("asset-table");
+    table.replaceChildren();
+    if (!state.board) {
+      $("asset-count").textContent = "";
+      table.append(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty()))));
+      return;
+    }
+    const stats = assetStats();
+    $("asset-count").textContent = `${stats.length}개 · 지원 종료 ${stats.filter((stat) => stat.asset.eol === true).length}개`;
+    const labels = ["자산", "그룹", "제조사 · 제품", "버전", "지원 종료", "용도", ...PRIORITIES.map((p) => PRIORITY_LABEL[p]), "합계"];
+    headerRow(table, labels, [6, 7, 8, 9, 10, 11]);
+    const tbody = el("tbody");
+    for (const stat of stats) {
+      const asset = stat.asset;
+      const id = str(asset.id);
+      tbody.append(el("tr", {},
+        el("td", { label: "자산", cls: "nowrap" }, button({ cls: "link-btn", text: id || "–", title: `${id} 취약점 보기` }, () => openVulns({ asset: id }))),
+        el("td", { label: "그룹", text: GROUP_LABEL[asset.group] || (asset.group ? str(asset.group) : NONE), cls: asset.group ? "nowrap" : "nowrap muted" }),
+        el("td", { label: "제품", text: [asset.vendor, asset.product].map(str).filter(Boolean).join(" ") || "–" }),
+        el("td", { label: "버전", cls: "nowrap", text: str(asset.version) || "–" }),
+        el("td", { label: "지원 종료" }, asset.eol === true ? badge("지원 종료", "b-eol") : el("span", { cls: "muted", text: asset.eol === false ? "아니오" : "–" })),
+        el("td", { label: "용도", cls: "purpose", text: str(asset.purpose) || "–" }),
+        ...PRIORITIES.map((p) => el("td", { cls: "num" + (stat.by[p] ? "" : " muted"), label: PRIORITY_LABEL[p], text: stat.by[p] ? fmt(stat.by[p]) : "·" })),
+        el("td", { cls: "num strong", label: "합계", text: fmt(stat.total) })));
+    }
     table.append(tbody);
   }
 
-  // ------------------------------------------------------------------ 탭
+  // ------------------------------------------------------------------ 알림 규칙
 
-  const TABS = ["overview", "vulns", "runs", "llm"];
+  function renderRulesView() {
+    const table = $("rule-table");
+    const notes = $("rule-notes");
+    if (!state.board) {
+      table.replaceChildren(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty()))));
+      notes.replaceChildren();
+      return;
+    }
+    table.replaceChildren(...rulesTable(false).childNodes);
+    const days = state.board.unscored_max_age_days;
+    notes.replaceChildren(
+      el("li", { text: `평가 전(EPSS·CVSS 모두 없음)은 게시 ${isNum(days) ? days : "?"}일 이내면 보류하고, 지나면 낮음으로 처리한다.` }),
+      el("li", { text: "같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다." }),
+      el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시한다." }));
+  }
 
-  function showTab() {
-    const name = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
-    for (const tab of TABS) {
-      const selected = tab === name;
-      $("tab-" + tab).setAttribute("aria-selected", String(selected));
-      $("panel-" + tab).hidden = !selected;
+  // ------------------------------------------------------------------ LLM 보안(2단계 자리)
+
+  function renderLlm() {
+    const box = $("llm-body");
+    // 2단계 데이터(loadStage2)의 결과만 본다. 지금은 항상 null이라 진행 중 상태만 보여 준다.
+    const ready = Boolean(state.stage2);
+    const slot = (title, note) => el("div", { cls: "llm-slot" },
+      el("p", { cls: "llm-slot-title", text: title }),
+      el("p", { cls: "llm-slot-value", text: "–" }),
+      el("p", { cls: "llm-slot-note", text: note }));
+    box.replaceChildren(el("article", { cls: "card llm" },
+      el("header", { cls: "card-head" },
+        el("h2", { text: "LLM 보안 테스트" }),
+        badge(ready ? "데이터 형식 연결 전" : "2단계 진행 중", "b-stage")),
+      el("p", { cls: "note", text: "프롬프트 공격 시나리오에 대한 방어 전·후 공격 성공률을 이 자리에 보여 줄 예정이다. 아직 결과 데이터가 없어 숫자와 그래프를 그리지 않는다." }),
+      el("div", { cls: "llm-grid" },
+        slot("방어 전 공격 성공률", "2단계 진행 중 · 결과가 나오면 표시"),
+        slot("방어 후 공격 성공률", "2단계 진행 중 · 결과가 나오면 표시")),
+      el("div", { cls: "llm-chart" }, el("p", { cls: "muted", text: "시나리오별 비교 그래프 자리 · 2단계 진행 중" }))));
+  }
+
+  // ------------------------------------------------------------------ 상단 바·라우팅
+
+  function renderTopbar() {
+    const updated = $("updated");
+    updated.classList.toggle("error", !state.board);
+    updated.textContent = state.board && toTime(state.board.generated_at) !== null
+      ? `마지막 갱신 ${kst(state.board.generated_at)} KST`
+      : `마지막 갱신 ${NONE}`;
+  }
+
+  function route() {
+    const name = location.hash.slice(1);
+    return Object.prototype.hasOwnProperty.call(ROUTES, name) ? name : "overview";
+  }
+
+  function renderCharts() {
+    renderTrend();
+    renderTimeline();
+  }
+
+  function showRoute() {
+    const current = route();
+    for (const name of Object.keys(ROUTES)) {
+      $("view-" + name).hidden = name !== current;
+      const nav = $("nav-" + name);
+      if (name === current) nav.setAttribute("aria-current", "page");
+      else nav.removeAttribute("aria-current");
+    }
+    $("view-title").textContent = ROUTES[current];
+    $("period").hidden = current !== "overview";
+    hideTip();
+    window.scrollTo(0, 0);
+    if (current === "overview") renderCharts();
+  }
+
+  function setupNav() {
+    for (const name of Object.keys(ROUTES)) {
+      $("nav-" + name).addEventListener("click", () => { location.hash = "#" + name; });
+    }
+    window.addEventListener("hashchange", showRoute);
+  }
+
+  function setupPeriod() {
+    const buttons = [...$("period").querySelectorAll("button[data-period]")];
+    for (const node of buttons) {
+      node.addEventListener("click", () => {
+        const days = Number(node.getAttribute("data-period"));
+        if (days !== 7 && days !== 30) return;
+        state.period = days;
+        for (const other of buttons) other.setAttribute("aria-pressed", String(other === node));
+        renderKpis();
+        renderCharts();
+      });
     }
   }
 
-  function setupTabs() {
-    for (const tab of TABS) {
-      $("tab-" + tab).addEventListener("click", () => { location.hash = "#" + tab; });
-    }
-    window.addEventListener("hashchange", showTab);
-    showTab();
+  function setupResize() {
+    let frame = 0;
+    let lastWidth = window.innerWidth;
+    window.addEventListener("resize", () => {
+      if (frame || window.innerWidth === lastWidth) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        lastWidth = window.innerWidth;
+        if (route() === "overview") renderCharts();
+      });
+    });
   }
 
   // ------------------------------------------------------------------ 시작
 
-  async function start() {
-    setupTabs();
-    const meta = $("meta");
-    const [board, runs] = await Promise.allSettled([loadJson("dashboard.json"), loadJson("runs.json")]);
-    if (board.status !== "fulfilled") {
-      meta.textContent = "데이터를 불러오지 못했다: " + (board.reason && board.reason.message ? board.reason.message : "알 수 없는 오류");
-      meta.classList.add("error");
-      return;
-    }
-    state.board = board.value;
-    state.runs = runs.status === "fulfilled" ? runs.value : null;
-    meta.textContent = `데이터 생성 ${kst(state.board.generated_at)} (KST)` +
-      (state.board.baseline_at ? ` · 기준선 ${kst(state.board.baseline_at)}` : "");
-
+  function renderAll() {
+    renderTopbar();
+    renderSidebar();
     renderKpis();
-    renderHeatmap();
-    renderDistribution();
-    renderDaily();
-    renderSchedule();
-    renderRules();
-    setupFilters();
+    renderRisk();
+    renderAssetBars();
+    renderTiles();
+    renderHeat();
+    renderFeeds();
+    renderRulesRuns();
     renderVulns();
-    renderRuns();
+    renderAssets();
+    renderRulesView();
+    renderLlm();
   }
 
-  document.addEventListener("DOMContentLoaded", start);
+  async function start() {
+    setupNav();
+    setupPeriod();
+    setupSearch();
+    setupResize();
+    const [board, runs, stage2] = await Promise.allSettled([loadJson("dashboard.json"), loadJson("runs.json"), loadStage2()]);
+    state.board = board.status === "fulfilled" ? board.value : null;
+    state.runs = runs.status === "fulfilled" ? runs.value : null;
+    state.stage2 = stage2.status === "fulfilled" ? stage2.value : null;
+    setupFilters();
+    syncFilterControls();
+    renderAll();
+    showRoute();
+  }
+
+  start();
 })();
