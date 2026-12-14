@@ -1,7 +1,7 @@
 """공통 pytest 설정.
 
 - 모든 테스트에서 네트워크를 막는다(소켓 연결·DNS 조회 시 RuntimeError).
-- NVD_API_KEY 환경변수를 지워서 실제 키에 기대지 않게 한다.
+- NVD_API_KEY·GEMINI_API_KEY 등 환경변수를 지워서 실제 키에 기대지 않게 한다(LLM은 가짜 클라이언트로만).
 - fixture 파일 읽기, 가짜 세션, 가짜 sleep을 pytest fixture로 제공한다.
 """
 
@@ -32,7 +32,9 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _no_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("NVD_API_KEY", raising=False)
+    for name in ("NVD_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL", "LLM_DEFENSE",
+                 "LLM_MAX_CALLS", "LLM_INTERVAL_SEC"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture

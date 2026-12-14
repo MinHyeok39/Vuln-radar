@@ -225,3 +225,6 @@ __marimo__/
 .bot-state/
 # 대시보드 데이터는 bot-state에만 둔다(로컬 미리보기용 복사본 커밋 방지)
 site/data/
+
+# promptfoo 실행 결과(호출 기록, 모드별 결과). 아티팩트로만 남긴다
+promptfoo/results/
