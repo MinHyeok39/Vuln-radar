@@ -1,0 +1,178 @@
+{
+ "version": 2,
+ "generated_at": "2026-12-14T00:47:38+00:00",
+ "schedule_summary": {
+  "schedule": "0 0,6,12,18 * * *",
+  "since": "2026-12-12T00:00:00+00:00",
+  "expected": 9,
+  "observed": 4,
+  "missed": 5,
+  "missed_slots": [
+   "2026-12-12T06:00:00+00:00",
+   "2026-12-12T12:00:00+00:00",
+   "2026-12-13T00:00:00+00:00",
+   "2026-12-13T12:00:00+00:00",
+   "2026-12-13T18:00:00+00:00"
+  ],
+  "average_delay_seconds": 12125,
+  "max_delay_seconds": 17054,
+  "slots": [
+   "2026-12-12T00:00:00+00:00",
+   "2026-12-12T06:00:00+00:00",
+   "2026-12-12T12:00:00+00:00",
+   "2026-12-12T18:00:00+00:00",
+   "2026-12-13T00:00:00+00:00",
+   "2026-12-13T06:00:00+00:00",
+   "2026-12-13T12:00:00+00:00",
+   "2026-12-13T18:00:00+00:00",
+   "2026-12-14T00:00:00+00:00"
+  ],
+  "next_slot": "2026-12-14T06:00:00+00:00"
+ },
+ "runs": [
+  {
+   "number": null,
+   "trigger": "manual",
+   "schedule": null,
+   "scheduled_for": null,
+   "delay_seconds": null,
+   "started_at": "2026-12-11T07:00:46+00:00",
+   "finished_at": "2026-12-11T07:06:41+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 354,
+   "confirmed": 121,
+   "new_matches": 354,
+   "realerts": null,
+   "alerts": 0,
+   "alerts_sent": 0,
+   "messages_sent": null,
+   "baseline": true,
+   "result": "success",
+   "error": null
+  },
+  {
+   "number": null,
+   "trigger": "manual",
+   "schedule": null,
+   "scheduled_for": null,
+   "delay_seconds": null,
+   "started_at": "2026-12-11T07:13:07+00:00",
+   "finished_at": "2026-12-11T07:13:10+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 354,
+   "confirmed": 121,
+   "new_matches": 0,
+   "realerts": null,
+   "alerts": 0,
+   "alerts_sent": 0,
+   "messages_sent": null,
+   "baseline": false,
+   "result": "success",
+   "error": null
+  },
+  {
+   "number": null,
+   "trigger": "schedule",
+   "schedule": "0 0,6,12,18 * * *",
+   "scheduled_for": "2026-12-12T00:00:00+00:00",
+   "delay_seconds": 17054,
+   "started_at": "2026-12-12T04:44:14+00:00",
+   "finished_at": "2026-12-12T04:44:21+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 396,
+   "confirmed": 163,
+   "new_matches": 42,
+   "realerts": null,
+   "alerts": 35,
+   "alerts_sent": 35,
+   "messages_sent": null,
+   "baseline": false,
+   "result": "success",
+   "error": null
+  },
+  {
+   "number": null,
+   "trigger": "schedule",
+   "schedule": "0 0,6,12,18 * * *",
+   "scheduled_for": "2026-12-12T18:00:00+00:00",
+   "delay_seconds": 11669,
+   "started_at": "2026-12-12T21:14:29+00:00",
+   "finished_at": "2026-12-12T21:14:30+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 396,
+   "confirmed": 163,
+   "new_matches": 0,
+   "realerts": null,
+   "alerts": 0,
+   "alerts_sent": 0,
+   "messages_sent": null,
+   "baseline": false,
+   "result": "success",
+   "error": null
+  },
+  {
+   "number": null,
+   "trigger": "schedule",
+   "schedule": "0 0,6,12,18 * * *",
+   "scheduled_for": "2026-12-13T06:00:00+00:00",
+   "delay_seconds": 16921,
+   "started_at": "2026-12-13T10:42:01+00:00",
+   "finished_at": "2026-12-13T10:42:03+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 396,
+   "confirmed": 163,
+   "new_matches": 0,
+   "realerts": null,
+   "alerts": 0,
+   "alerts_sent": 0,
+   "messages_sent": null,
+   "baseline": false,
+   "result": "success",
+   "error": null
+  },
+  {
+   "number": null,
+   "trigger": "schedule",
+   "schedule": "0 0,6,12,18 * * *",
+   "scheduled_for": "2026-12-14T00:00:00+00:00",
+   "delay_seconds": 2855,
+   "started_at": "2026-12-14T00:47:35+00:00",
+   "finished_at": "2026-12-14T00:47:38+00:00",
+   "collected": {
+    "kev": null,
+    "nvd": null,
+    "requeried": null
+   },
+   "matches": 396,
+   "confirmed": 163,
+   "new_matches": 0,
+   "realerts": null,
+   "alerts": 0,
+   "alerts_sent": 0,
+   "messages_sent": null,
+   "baseline": false,
+   "result": "success",
+   "error": null
+  }
+ ]
+}
