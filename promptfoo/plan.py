@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     expected = len(cases) * args.modes
     detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
     print(f"[계획] 케이스 {len(cases)}건({detail}) × 모드 {args.modes}(off, on) = 예상 호출 {expected}회. "
-          f"상한 {args.max_calls}회(분당 한도 재시도 포함, 넘으면 남은 케이스는 호출하지 않음)")
+          f"상한 {args.max_calls}회(429·일시 오류 재시도 포함, 넘으면 남은 케이스는 호출하지 않음)")
     minutes = expected * delay / 60
     print(f"[계획] 호출 간격 {delay}초(분당 {60 // delay}회 이하) → 기다리는 시간만 약 {minutes:.0f}분")
     if expected > args.max_calls:

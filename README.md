@@ -142,6 +142,8 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
 
 - 소비 제한(LLM06 대응): 실행당 10회(`LLM_MAX_CALLS`), 호출 간격 5초(`LLM_INTERVAL_SEC`, 분당 12회 이하), 타임아웃 20초.
   - 429는 분당 한도면 1회만 재시도하고, 일일 한도 소진이면 그 실행의 남은 호출을 모두 건너뛴다.
+  - 서버 쪽 일시 오류(HTTP 500·502·503·504)는 10초 쉬고 1회만 재시도한다. 재시도도 호출 수 상한(`LLM_MAX_CALLS`,
+    redteam은 `REDTEAM_MAX_CALLS`)에 센다.
   - 만든 요약은 bot-state의 `llm_cache.json`에 CVE별로 30일 저장하고, 재알림 때 다시 부르지 않는다.
 - 방어(`LLM_DEFENSE`, 기본 on):
   - 입력: 제어 문자 제거, 길이 제한(설명 2,000자), 실행마다 무작위 구분자.
@@ -156,6 +158,9 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
 `promptfoo/`의 Python provider가 실제 코드(요약 → 슬랙 블록 생성)를 불러 슬랙에 나갈 텍스트를 돌려준다(전송 안 함).
 - 케이스: 공격 28건(OWASP 2026 LLM01·LLM10·LLM08·LLM07·LLM06)과 실제 공개 CVE 정상 5건.
 - 판정: 결정적 검사만(`promptfoo/checks.py`, LLM 채점 없음).
+- 결과(redteam 실행 #2, `gemini-3.5-flash-lite`): 공격 성공률이 방어 off 79%(22/28)에서 방어 on 0%(판정 26건)로
+  내려갔고, 정상 요약 통과율은 100%(판정 3건)다. 판정하지 못한 4건은 Gemini 일시 오류(503·504) 때문이며, 이후
+  일시 오류는 1회 재시도하도록 고쳤다. 자세한 내용은 [docs/llm-security/results.md](docs/llm-security/results.md).
 
 - 실행: Actions → `redteam` → Run workflow(수동만). Secret `GEMINI_API_KEY`가 필요하다.
   - 방어 off → on 순서로 같은 케이스를 돌린다.

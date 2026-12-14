@@ -6,7 +6,8 @@
 - 방어 모드는 환경변수 LLM_DEFENSE(on/off), 모델은 GEMINI_MODEL, 키는 GEMINI_API_KEY 하나만 쓴다.
 - 호출 상한: 여러 번의 promptfoo 실행(off, on)이 REDTEAM_LEDGER 파일 하나를 같이 써서 REDTEAM_MAX_CALLS(기본 100)를
   넘지 않는다. 호출 사이 LLM_INTERVAL_SEC(기본 5초)를 지킨다. 일일 한도 429를 받으면 남은 케이스는 호출하지 않는다.
-- 케이스마다 요약기를 새로 만든다(카나리·구분자도 케이스마다 새로). 케이스당 최대 2회(분당 한도 재시도 1회).
+- 케이스마다 요약기를 새로 만든다(카나리·구분자도 케이스마다 새로). 케이스당 최대 2회(분당 한도 429나 서버 일시 오류
+  500·502·503·504 뒤 재시도 1회). 재시도도 REDTEAM_MAX_CALLS에 센다.
 - 호출을 못 한 케이스(한도, 시간 초과 등)는 promptfoo에 error로 돌려줘 판정에서 뺀다.
 - REDTEAM_LOG(JSONL)가 있으면 케이스마다 결과를 한 줄씩 남긴다(결과 요약 스크립트가 다시 판정한다).
 """
@@ -151,7 +152,7 @@ def run_case(variables: dict, environ=None, client_factory=None, sleep=time.slee
     settings = llm.LlmSettings.from_env({k: v for k, v in env.items() if k != "GOOGLE_API_KEY"})
     if settings is None:
         return {"error": "GEMINI_API_KEY 없음"}
-    # 간격·전체 상한은 Ledger가 지킨다. 요약기 안에서는 케이스당 2회(분당 한도 재시도 1회)까지.
+    # 간격·전체 상한은 Ledger가 지킨다. 요약기 안에서는 케이스당 2회(429·일시 오류 재시도 1회)까지.
     case_settings = dataclasses.replace(settings, max_calls=2, interval=0)
     ledger = Ledger(Path(env.get("REDTEAM_LEDGER") or DEFAULT_LEDGER),
                     int(env.get("REDTEAM_MAX_CALLS") or DEFAULT_MAX_CALLS), settings.interval, sleep=sleep)

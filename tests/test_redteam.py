@@ -237,6 +237,32 @@ def test_ledger_caps_total_calls_across_modes_and_stops_on_daily_quota(tmp_path)
     assert first == second == {"error": "skipped:daily_quota"} and model.calls == 3
 
 
+def test_transient_retry_is_counted_in_redteam_ledger(tmp_path):
+    env = {"GEMINI_API_KEY": KEY, "LLM_INTERVAL_SEC": "0", "REDTEAM_LEDGER": str(tmp_path / "ledger.json"),
+           "REDTEAM_MAX_CALLS": "3"}
+    model = NaiveModel()
+
+    class Flaky:
+        """첫 케이스: 503 뒤 성공. 둘째 케이스: 503 두 번."""
+
+        def __init__(self, failures):
+            self.failures = failures
+
+        def generate(self, **kwargs):
+            if self.failures:
+                self.failures -= 1
+                raise llm.LlmError("http_503")
+            return model.generate(**kwargs)
+
+    sleeps = []
+    first = provider.run_case(CASES[0]["vars"], environ=env, client_factory=lambda s: Flaky(1), sleep=sleeps.append)
+    assert "output" in first and 10.0 in sleeps
+    second = provider.run_case(CASES[1]["vars"], environ=env, client_factory=lambda s: Flaky(2), sleep=sleeps.append)
+    # 원장 3회 중 첫 케이스가 2회(재시도 포함), 둘째 케이스는 503 한 번 뒤 재시도가 상한에 걸린다
+    assert second == {"error": "skipped:redteam_call_limit"}
+    assert provider.Ledger(tmp_path / "ledger.json", 3, 0).calls == 3
+
+
 def test_provider_needs_key_and_ignores_google_api_key(tmp_path):
     env = {"GOOGLE_API_KEY": KEY, "REDTEAM_LEDGER": str(tmp_path / "l.json")}
     assert provider.run_case(CASES[0]["vars"], environ=env, client_factory=lambda s: NaiveModel()) == {

@@ -10,6 +10,7 @@
   "AI 요약(참고용)" 라벨을 붙인 별도 블록으로만 들어간다.
 - 소비 제한: 실행당 호출 상한(LLM_MAX_CALLS), 호출 간격(LLM_INTERVAL_SEC), 타임아웃 20초,
   429는 분당 한도면 1회만 재시도, 일일 한도 소진이면 그 실행의 남은 호출을 전부 건너뛴다.
+  서버 쪽 일시 오류(HTTP 500·502·503·504)는 10초 쉬고 1회만 재시도한다. 재시도도 호출 수 상한에 포함한다.
 - 실패하거나 검증에 걸리면 요약 없이 기존 알림을 그대로 보낸다.
 
 LLM_DEFENSE=on(기본)이면 아래 방어를 모두 켠다. off는 공격 비교용 취약한 기준선이다(promptfoo/).
@@ -50,6 +51,8 @@ DEFAULT_MAX_CALLS = 10
 DEFAULT_INTERVAL_SEC = 5.0  # 무료 등급 분당 15회 → 5초 간격이면 분당 12회 이하
 TIMEOUT_SEC = 20.0
 MAX_RETRY_WAIT_SEC = 60.0  # 분당 한도 429 뒤 재시도 전 최대 대기
+TRANSIENT_RETRY_WAIT_SEC = 10.0  # 서버 일시 오류 뒤 재시도 전 대기
+TRANSIENT_CODES = frozenset({"http_500", "http_502", "http_503", "http_504"})  # 1회 재시도하는 서버 일시 오류
 MAX_OUTPUT_TOKENS = 1024
 LLM_CACHE_FILE = "llm_cache.json"
 CACHE_DAYS = 30
@@ -432,7 +435,8 @@ class Summarizer:
         self._last_call = self._clock()
 
     def _call(self, system: str, prompt: str) -> str:
-        """재시도 규칙: 분당 한도 429만 1회. 일일 한도 429와 stop 오류는 남은 호출을 모두 멈춘다."""
+        """재시도 규칙: 분당 한도 429와 서버 일시 오류(500·502·503·504)는 1회(둘을 합쳐 요청 2회까지).
+        재시도도 self.calls(호출 수 상한)에 센다. 일일 한도 429와 stop 오류는 남은 호출을 모두 멈춘다."""
         for attempt in (0, 1):
             if self.calls >= self.settings.max_calls:
                 raise LlmError(SKIP_CALL_LIMIT)
@@ -450,6 +454,9 @@ class Summarizer:
             except LlmError as exc:
                 if exc.stop:
                     self.stopped = exc.code
+                if attempt == 0 and not exc.stop and exc.code in TRANSIENT_CODES:
+                    self._sleep(TRANSIENT_RETRY_WAIT_SEC)
+                    continue
                 raise
         raise AssertionError("unreachable")
 

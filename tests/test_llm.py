@@ -209,6 +209,42 @@ def test_per_minute_rate_limit_retries_once_then_skips_that_cve():
     assert len(client.calls) == 5 and 7 in clock.sleeps
 
 
+def test_transient_server_error_retries_once_after_ten_seconds():
+    client, clock = FakeGemini(LlmError("http_503"), GOOD), Clock()
+    summarizer = _summarizer(client, clock)
+    outcome = summarizer.summarize(_facts())
+    assert outcome.status == "generated" and len(client.calls) == 2 and summarizer.calls == 2
+    assert clock.sleeps[0] == 10.0  # 503 뒤 10초 쉬고 재시도(간격 5초는 그 안에 이미 지남)
+
+
+@pytest.mark.parametrize("code", ["http_500", "http_502", "http_503", "http_504"])
+def test_transient_server_error_twice_skips_only_that_cve(code):
+    client = FakeGemini(LlmError(code), LlmError(code), GOOD)
+    summarizer = _summarizer(client)
+    first = summarizer.summarize(_facts("CVE-0000-0001"))
+    assert (first.status, first.reason) == ("skipped", code) and len(client.calls) == 2
+    assert summarizer.summarize(_facts("CVE-0000-0002")).status == "generated"  # 다음 CVE는 계속
+    assert summarizer.stopped is None
+
+
+def test_other_http_errors_are_not_retried():
+    client = FakeGemini(LlmError("http_400"), LlmError("ReadTimeout"))
+    summarizer = _summarizer(client)
+    results = [summarizer.summarize(_facts(f"CVE-0000-000{i}")) for i in range(2)]
+    assert [(r.status, r.reason) for r in results] == [("skipped", "http_400"), ("skipped", "ReadTimeout")]
+    assert len(client.calls) == 2
+
+
+def test_transient_retry_counts_toward_call_limit():
+    # 상한 3회: 첫 CVE가 503 → 재시도 성공으로 2회, 둘째 CVE가 503을 받으면 재시도할 자리가 없다
+    client = FakeGemini(LlmError("http_503"), GOOD, LlmError("http_503"), GOOD)
+    summarizer = _summarizer(client, max_calls=3)
+    first, second = (summarizer.summarize(_facts(f"CVE-0000-000{i}")) for i in range(2))
+    assert first.status == "generated"
+    assert (second.status, second.reason) == ("skipped", "call_limit")
+    assert len(client.calls) == 3 and summarizer.calls == 3
+
+
 def test_daily_quota_stops_all_remaining_calls_without_retry():
     client = FakeGemini(GOOD, RateLimited(daily=True, retry_after=41))
     summarizer = _summarizer(client)
