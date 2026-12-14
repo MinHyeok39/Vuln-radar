@@ -91,8 +91,8 @@
     "nvd": null,
     "requeried": null
    },
-   "matches": 396,
-   "confirmed": 163,
+   "matches": 309,
+   "confirmed": 85,
    "new_matches": 42,
    "realerts": null,
    "alerts": 35,
@@ -115,8 +115,8 @@
     "nvd": null,
     "requeried": null
    },
-   "matches": 396,
-   "confirmed": 163,
+   "matches": 267,
+   "confirmed": 43,
    "new_matches": 0,
    "realerts": null,
    "alerts": 0,
@@ -139,8 +139,8 @@
     "nvd": null,
     "requeried": null
    },
-   "matches": 396,
-   "confirmed": 163,
+   "matches": 267,
+   "confirmed": 43,
    "new_matches": 0,
    "realerts": null,
    "alerts": 0,
@@ -163,8 +163,8 @@
     "nvd": null,
     "requeried": null
    },
-   "matches": 396,
-   "confirmed": 163,
+   "matches": 267,
+   "confirmed": 43,
    "new_matches": 0,
    "realerts": null,
    "alerts": 0,

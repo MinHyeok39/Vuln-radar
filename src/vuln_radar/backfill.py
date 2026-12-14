@@ -77,15 +77,21 @@ def _best_slot(crons: list[str], started: datetime) -> tuple[str | None, datetim
 
 
 def state_counts(state: dict, previous: dict | None) -> dict[str, Any]:
+    """실행 한 번의 수치. 진입점과 같은 뜻: matches는 그 실행에서 매칭된 쌍(last_seen이 그 실행 시각인 기록)이다.
+
+    confirmed는 그 쌍 중 기록 수준이 확정인 것(기록은 최고 수준을 남기므로 확정 뒤 확인 필요로 내려간 드문 경우는 확정으로 센다).
+    """
     entries = {(c, a): e for c, assets in (state.get("entries") or {}).items() for a, e in assets.items()}
     before = set() if previous is None else {
         (c, a) for c, assets in (previous.get("entries") or {}).items() for a in assets
     }
-    sent = sum(1 for e in entries.values() if e.get("notified_at") and e.get("notified_at") == state.get("updated_at"))
-    baseline = bool(state.get("baseline_at")) and state.get("baseline_at") == state.get("updated_at")
+    updated = state.get("updated_at")
+    matched = [e for e in entries.values() if updated and e.get("last_seen") == updated]
+    sent = sum(1 for e in entries.values() if e.get("notified_at") and e.get("notified_at") == updated)
+    baseline = bool(state.get("baseline_at")) and state.get("baseline_at") == updated
     return {
-        "matches": len(entries),
-        "confirmed": sum(1 for e in entries.values() if e.get("status") == "confirmed"),
+        "matches": len(matched),
+        "confirmed": sum(1 for e in matched if e.get("status") == "confirmed"),
         "new_matches": len(set(entries) - before),
         "alerts": None if baseline else sent,
         "alerts_sent": 0 if baseline else sent,

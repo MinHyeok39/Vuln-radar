@@ -109,7 +109,9 @@ def _history():
                 "priority": "urgent", "status": status}
 
     s0 = _state(T0, {"CVE-1": {"a": entry(T0, "confirmed")}, "CVE-2": {"b": entry(T0, "review")}}, T0)
-    s1 = _state(T1, {**s0["entries"], "CVE-3": {"a": entry(T1, "confirmed", T1.isoformat())}}, T0)
+    seen = {**entry(T0, "confirmed"), "last_seen": T1.isoformat()}  # CVE-1은 두 번째 실행에도 매칭, CVE-2는 아님
+    s1 = _state(T1, {"CVE-1": {"a": seen}, "CVE-2": s0["entries"]["CVE-2"],
+                     "CVE-3": {"a": entry(T1, "confirmed", T1.isoformat())}}, T0)
     commits = [(T0 + timedelta(minutes=6), s0), (T1 + timedelta(minutes=4), s1)]
     runs = [
         _api_run(1, 1, "workflow_dispatch", T0),                                   # 기준선
@@ -136,8 +138,9 @@ def test_restore_runs_from_actions_and_bot_state():
     assert failed["matches"] is None and failed["collected"] == {"kev": None, "nvd": None, "requeried": None}
     assert scheduled["schedule"] == OLD_CRON and scheduled["scheduled_for"] == "2026-12-12T00:00:00+00:00"
     assert scheduled["delay_seconds"] == 4 * 3600 + 40 * 60
+    # 그 실행에서 매칭된 쌍만 센다(CVE-2는 기록에만 남음): 진입점의 matches와 같은 뜻
     assert (scheduled["matches"], scheduled["confirmed"], scheduled["new_matches"], scheduled["alerts_sent"]) == (
-        3, 2, 1, 1)
+        2, 2, 1, 1)
     assert cancelled["result"] == "failure" and cancelled["scheduled_for"] == "2026-12-13T06:00:00+00:00"
 
 

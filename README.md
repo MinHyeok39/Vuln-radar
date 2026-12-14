@@ -75,8 +75,9 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
 ## 웹 대시보드
 
 `site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`을 읽어 그린다. 외부 CDN·라이브러리 없이
-바닐라 JS로 만들었고, 다크 테마·한국어·한국 시간으로 표시한다. 탭은 개요 / 취약점 목록 / 실행 기록 /
-LLM 보안 테스트(2단계 예정)다.
+바닐라 JS로 만들었고, 다크(레드 강조) 테마·한국어·한국 시간으로 표시한다. 메뉴는 개요 / 취약점 / 자산 / 알림 규칙 /
+LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진행 중")이다. 글꼴은 Manrope(`site/fonts`, OFL-1.1)를
+저장소에 넣어 쓰고 한글은 시스템 글꼴을 쓴다. 데이터에 없는 값은 "기록 없음"으로 표시한다.
 
 - 데이터: 진입점이 기록을 저장할 때 bot-state에 `dashboard.json`(기록된 (CVE, 자산) 전체와 이번 실행 매칭)을,
   실행마다 `runs.json`(최근 200회, 예약 시각 대비 지연 포함)을 쓴다. dry-run은 쓰지 않는다.
@@ -90,8 +91,10 @@ LLM 보안 테스트(2단계 예정)다.
 - 배포: `scan.yml`의 deploy 작업이 `site/`(개발용 `site/data/sample` 제외)와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
   scan이 실패하면 건너뛴다. Pages를 켜기 전에는 deploy가 실패하지만 실행 전체는 실패로 표시하지 않는다.
   Pages 켜기: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.
-- 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그로 외부·인라인
-  스크립트를 막고, 링크는 CVE ID 형식을 확인한 nvd.nist.gov 주소만 만든다.
+- 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그(`default-src 'self'`,
+  스크립트·스타일·글꼴·데이터 요청은 같은 출처만)로 외부·인라인 스크립트를 막고, 링크는 CVE ID 형식을 확인한
+  nvd.nist.gov 주소만 만든다.
+- `site/data/sample/`은 화면 개발용 예시 데이터다(실제 bot-state 기록 기반, XSS 확인용 항목 포함). 배포에는 넣지 않는다.
 - 로컬에서 보기: `site/`를 복사한 폴더에 `data/`로 두 JSON을 넣고 `python -m http.server --bind 127.0.0.1`로 연다
   (file://로 열면 fetch가 막힌다).
 
