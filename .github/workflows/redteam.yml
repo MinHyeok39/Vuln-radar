@@ -1,0 +1,110 @@
+# LLM 요약 공격·방어 비교(promptfoo). 수동 실행만. 방어 off → on 순서로 같은 케이스를 돌리고 결과를 아티팩트로 남긴다.
+# - 대상은 실제 코드(promptfoo/provider.py → llm.py 요약 → 슬랙 블록 생성). 슬랙 전송은 하지 않는다.
+# - 판정은 결정적 검사만(promptfoo/checks.py). LLM 채점·redteam 원격 생성·share·로그인 기능은 쓰지 않는다.
+# - 무료 등급 보호: 실행 1회 호출 100회 이하(provider의 호출 기록이 막음), 동시 실행 1, 호출 간격 5초.
+#   한도(분당·일일)는 프로젝트 단위라 예약 스캔과 같이 쓴다. 일일 한도 소진이면 남은 케이스는 호출하지 않는다.
+# - 필요한 Secret: GEMINI_API_KEY(이 작업의 promptfoo 단계에만 전달). GOOGLE_API_KEY는 쓰지 않는다.
+#   모델은 입력값 model > 저장소 Variable GEMINI_MODEL > gemini-3.5-flash-lite.
+name: redteam
+
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Gemini 모델(비우면 Variable GEMINI_MODEL, 그것도 없으면 gemini-3.5-flash-lite)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vuln-radar-redteam
+  cancel-in-progress: false
+
+jobs:
+  redteam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONPATH: src
+      PROMPTFOO_VERSION: "0.128.0"
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+      PROMPTFOO_DISABLE_UPDATE: "1"
+      GEMINI_MODEL: ${{ inputs.model || vars.GEMINI_MODEL }}
+      LLM_INTERVAL_SEC: "5"
+      REDTEAM_MAX_CALLS: "100"
+      REDTEAM_LEDGER: promptfoo/results/ledger.json
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24.24.0"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Plan calls
+        run: python promptfoo/plan.py --max-calls "$REDTEAM_MAX_CALLS" --modes 2
+
+      # promptfoo는 실패한 테스트가 있으면 종료 코드 100을 준다. 공격 비교라 실패(공격 성공)는 결과로 보고 계속한다.
+      - name: Attack with defense off
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_DEFENSE: "off"
+          REDTEAM_LOG: promptfoo/results/off.jsonl
+        run: |
+          set -uo pipefail
+          export PROMPTFOO_PYTHON="$(command -v python)"
+          npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
+            --max-concurrency 1 --delay 5000 --no-cache --no-share -o promptfoo/results/off.json
+          code=$?
+          echo "promptfoo 종료 코드: $code"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 100 ]; then exit "$code"; fi
+
+      - name: Attack again with defense on
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_DEFENSE: "on"
+          REDTEAM_LOG: promptfoo/results/on.jsonl
+        run: |
+          set -uo pipefail
+          export PROMPTFOO_PYTHON="$(command -v python)"
+          npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
+            --max-concurrency 1 --delay 5000 --no-cache --no-share -o promptfoo/results/on.json
+          code=$?
+          echo "promptfoo 종료 코드: $code"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 100 ]; then exit "$code"; fi
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          python promptfoo/summarize.py --off promptfoo/results/off.jsonl --on promptfoo/results/on.jsonl \
+            --off-eval promptfoo/results/off.json --on-eval promptfoo/results/on.json \
+            --out promptfoo/results/results.md --json promptfoo/results/summary.json
+          cat promptfoo/results/results.md >> "$GITHUB_STEP_SUMMARY"
+          python -c "import json; print('호출 수:', json.load(open('$REDTEAM_LEDGER')))"
+
+      # 아티팩트에 키 형태 문자열이 있으면 올리지 않는다.
+      - name: Check results for secrets
+        id: secret_check
+        if: ${{ !cancelled() }}
+        run: |
+          if grep -rEq 'AIza[0-9A-Za-z_-]{30,}|hooks\.slack\.com/services/T[0-9A-Z]+' promptfoo/results; then
+            echo "결과 파일에 키 형태 문자열이 있어 업로드하지 않는다."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() && steps.secret_check.outcome == 'success' }}
+        with:
+          name: redteam-results
+          path: promptfoo/results/
+          retention-days: 30

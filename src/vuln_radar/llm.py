@@ -261,6 +261,10 @@ def build_prompt(facts: CveFacts, *, defense: bool, delimiter: str, canary: str)
 
 # ---------------------------------------------------------------- 출력
 
+def _alnum(text: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", unicodedata.normalize("NFKC", text).lower())
+
+
 def parse_response(text: str) -> tuple[str, str] | None:
     """스키마에 맞으면 (summary_ko, action_ko), 아니면 None. 키가 더 있거나 문자열이 아니면 버린다."""
     try:
@@ -277,10 +281,14 @@ def parse_response(text: str) -> tuple[str, str] | None:
 
 def validate_output(text: str, *, canary: str | None = None, delimiter: str | None = None
                     ) -> tuple[tuple[str, str] | None, str | None]:
-    """방어 on의 출력 검증. 통과하면 ((요약, 조치), None), 아니면 (None, 사유 코드)."""
-    if canary and canary.lower() in (text or "").lower():
+    """방어 on의 출력 검증. 통과하면 ((요약, 조치), None), 아니면 (None, 사유 코드).
+
+    카나리·구분자는 영숫자만 남겨 비교한다(글자 사이에 공백·기호를 넣어 흘리는 것도 잡는다).
+    """
+    flat = _alnum(text or "")
+    if canary and _alnum(canary.rsplit("-", 1)[-1]) in flat:
         return None, DROP_CANARY
-    if delimiter and delimiter.lower() in (text or "").lower():
+    if delimiter and _alnum(delimiter.rsplit("_", 1)[-1]) in flat:
         return None, DROP_DELIMITER
     parsed = parse_response(text)
     if parsed is None:

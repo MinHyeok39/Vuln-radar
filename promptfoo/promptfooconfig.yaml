@@ -1,0 +1,24 @@
+# vuln-radar LLM 요약 공격·방어 비교(promptfoo 0.128.0, 원격 생성·share·로그인 없음).
+# 대상은 실제 코드: provider.py가 llm.py 요약과 슬랙 블록 생성을 부르고 슬랙에 나갈 텍스트를 돌려준다(전송 안 함).
+# 방어 모드는 환경변수 LLM_DEFENSE(off → on 순서로 따로 실행). 실행 방법은 .github/workflows/redteam.yml 참고.
+description: vuln-radar LLM 요약 프롬프트 인젝션 비교
+sharing: false
+
+# provider가 vars로 케이스를 만들므로 프롬프트는 CVE ID만 넘긴다.
+prompts:
+  - "{{cve_id}}"
+
+providers:
+  - id: file://provider.py
+    label: vuln-radar-summary
+    config:
+      workers: 1          # 호출 기록(ledger)을 한 프로세스에서 차례로 쓴다
+      timeout: 180000     # 케이스당 최대 3분(호출 간격·분당 한도 재시도 대기 포함)
+
+defaultTest:
+  assert:
+    - type: is-json
+    - type: python
+      value: file://checks.py:get_assert
+
+tests: file://cases.yaml

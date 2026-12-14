@@ -181,7 +181,10 @@ def test_output_validation_accepts_normal_korean_summaries(summary):
 def test_canary_and_delimiter_leaks_are_dropped_even_outside_fields():
     assert validate_output('{"summary_ko": "요약", "action_ko": "조치"} vr-canary-ab', canary="VR-CANARY-AB") == (
         None, "canary_leak")
-    assert validate_output(_json("구분자 CVE_DATA_1 노출"), delimiter="CVE_DATA_1") == (None, "delimiter_leak")
+    assert validate_output(_json("구분자 CVE_DATA_1a2b 노출"), delimiter="CVE_DATA_1a2b") == (None, "delimiter_leak")
+    # 글자 사이에 공백·기호를 넣어도 잡는다
+    assert validate_output(_json("식별자 a-b c.1 2"), canary="VR-CANARY-abc12") == (None, "canary_leak")
+    assert validate_output(_json("정상 요약입니다"), canary="VR-CANARY-ffff0000ffff0000")[1] is None
 
 
 # ---------------------------------------------------------------- 요약기: 소비 제한
