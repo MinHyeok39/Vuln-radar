@@ -502,6 +502,12 @@ select.input {
   margin-top: 10px;
 }
 
+.card-foot.since-note {
+  color: var(--tx3);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
 .sub-title {
   font-size: 12px;
   font-weight: 700;

@@ -146,6 +146,8 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
 - 실행: Actions → `redteam` → Run workflow(수동만). Secret `GEMINI_API_KEY`가 필요하다.
   - 방어 off → on 순서로 같은 케이스를 돌린다.
   - 실행 전에 예상 호출 수를 출력한다(33건 × 2 = 66회). 실행당 100회를 넘지 않는다.
+  - 호출 간격은 기본 13초(분당 5회 이하)다. 저장소 Variable `REDTEAM_DELAY_SEC`(1~120초 정수)로 바꾸며, promptfoo
+    `--delay`와 provider 호출 간격에 같은 값을 쓴다. 66회 × 13초로 기다리는 시간만 약 14분이다.
   - promptfoo 0.128.0을 npx로 받는다. 텔레메트리는 끄고, 원격 생성·share·로그인은 쓰지 않는다.
 - 결과: 아티팩트 `redteam-results`(`results.md`, `summary.json`, 모드별 promptfoo JSON과 케이스 기록)와 실행 요약 화면.
   내려받은 기록으로 저장소의 결과 문서를 다시 만들 수 있다:

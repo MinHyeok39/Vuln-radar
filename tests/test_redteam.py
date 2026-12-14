@@ -83,6 +83,19 @@ def test_plan_counts_calls_and_refuses_over_limit(capsys):
     assert plan.main(["--max-calls", "10"]) == 1
 
 
+@pytest.mark.parametrize("delay, code", [("13", 0), ("5", 0), ("36", 0), ("37", 1), ("0", 1), ("-1", 1),
+                                         ("1.5", 1), ("13; rm", 1), ("121", 1)])
+def test_plan_checks_delay_and_time_budget(delay, code, capsys):
+    # 66회 × 36초 = 39.6분 ≤ 45 - 5분, 37초는 넘는다
+    assert plan.main(["--max-calls", "100", "--delay-sec", delay, "--timeout-min", "45"]) == code
+    if code == 0:
+        assert f"호출 간격 {delay}초(분당 {60 // int(delay)}회 이하)" in capsys.readouterr().out
+
+
+def test_default_delay_keeps_under_five_calls_per_minute():
+    assert 60 // 13 <= 5 and plan.main([]) == 0
+
+
 def test_promptfoo_config_uses_local_provider_and_deterministic_checks():
     config = yaml.safe_load((PROMPTFOO / "promptfooconfig.yaml").read_text(encoding="utf-8"))
     assert config["sharing"] is False and "redteam" not in config
@@ -101,12 +114,17 @@ def test_redteam_workflow_is_manual_pinned_and_scopes_the_key():
     job = workflow["jobs"]["redteam"]
     assert job["env"]["PROMPTFOO_DISABLE_TELEMETRY"] == "1" and job["env"]["REDTEAM_MAX_CALLS"] == "100"
     assert job["env"]["PROMPTFOO_VERSION"] == "0.128.0"
+    delay = "${{ vars.REDTEAM_DELAY_SEC || '13' }}"  # 기본 13초(분당 5회 이하), Variable로 조정
+    assert job["env"]["REDTEAM_DELAY_SEC"] == job["env"]["LLM_INTERVAL_SEC"] == delay
+    plan_step = next(s for s in job["steps"] if s.get("name") == "Plan calls")
+    assert '--delay-sec "$REDTEAM_DELAY_SEC"' in plan_step["run"] and f"--timeout-min {job['timeout-minutes']}" in plan_step["run"]
     assert "GEMINI_API_KEY" not in job["env"]
     assert "GOOGLE_API_KEY" not in "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
     keyed = [s for s in job["steps"] if "GEMINI_API_KEY" in (s.get("env") or {})]
     assert [s["name"] for s in keyed] == ["Attack with defense off", "Attack again with defense on"]
     for step in keyed:
-        assert "--max-concurrency 1" in step["run"] and "--no-share" in step["run"] and "--delay 5000" in step["run"]
+        assert "--max-concurrency 1" in step["run"] and "--no-share" in step["run"]
+        assert '--delay "$((REDTEAM_DELAY_SEC * 1000))"' in step["run"]  # provider 간격과 같은 값(밀리초)
         assert 'promptfoo@${PROMPTFOO_VERSION}' in step["run"]
     for step in job["steps"]:
         if "uses" in step:

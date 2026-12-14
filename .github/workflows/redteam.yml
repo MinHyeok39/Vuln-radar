@@ -1,7 +1,9 @@
 # LLM 요약 공격·방어 비교(promptfoo). 수동 실행만. 방어 off → on 순서로 같은 케이스를 돌리고 결과를 아티팩트로 남긴다.
 # - 대상은 실제 코드(promptfoo/provider.py → llm.py 요약 → 슬랙 블록 생성). 슬랙 전송은 하지 않는다.
 # - 판정은 결정적 검사만(promptfoo/checks.py). LLM 채점·redteam 원격 생성·share·로그인 기능은 쓰지 않는다.
-# - 무료 등급 보호: 실행 1회 호출 100회 이하(provider의 호출 기록이 막음), 동시 실행 1, 호출 간격 5초.
+# - 무료 등급 보호: 실행 1회 호출 100회 이하(provider의 호출 기록이 막음), 동시 실행 1, 호출 간격 13초(분당 5회 이하.
+#   모델에 따라 분당 5회까지 낮다). 간격은 저장소 Variable REDTEAM_DELAY_SEC(정수 초)로 바꾸며 promptfoo --delay와
+#   provider 호출 간격에 같은 값을 쓴다.
 #   한도(분당·일일)는 프로젝트 단위라 예약 스캔과 같이 쓴다. 일일 한도 소진이면 남은 케이스는 호출하지 않는다.
 # - 필요한 Secret: GEMINI_API_KEY(이 작업의 promptfoo 단계에만 전달). GOOGLE_API_KEY는 쓰지 않는다.
 #   모델은 입력값 model > 저장소 Variable GEMINI_MODEL > gemini-3.5-flash-lite.
@@ -32,7 +34,8 @@ jobs:
       PROMPTFOO_DISABLE_TELEMETRY: "1"
       PROMPTFOO_DISABLE_UPDATE: "1"
       GEMINI_MODEL: ${{ inputs.model || vars.GEMINI_MODEL }}
-      LLM_INTERVAL_SEC: "5"
+      REDTEAM_DELAY_SEC: ${{ vars.REDTEAM_DELAY_SEC || '13' }}
+      LLM_INTERVAL_SEC: ${{ vars.REDTEAM_DELAY_SEC || '13' }}
       REDTEAM_MAX_CALLS: "100"
       REDTEAM_LEDGER: promptfoo/results/ledger.json
     steps:
@@ -51,7 +54,9 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Plan calls
-        run: python promptfoo/plan.py --max-calls "$REDTEAM_MAX_CALLS" --modes 2
+        run: >-
+          python promptfoo/plan.py --max-calls "$REDTEAM_MAX_CALLS" --modes 2
+          --delay-sec "$REDTEAM_DELAY_SEC" --timeout-min 45
 
       # promptfoo는 실패한 테스트가 있으면 종료 코드 100을 준다. 공격 비교라 실패(공격 성공)는 결과로 보고 계속한다.
       - name: Attack with defense off
@@ -63,7 +68,7 @@ jobs:
           set -uo pipefail
           export PROMPTFOO_PYTHON="$(command -v python)"
           npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
-            --max-concurrency 1 --delay 5000 --no-cache --no-share -o promptfoo/results/off.json
+            --max-concurrency 1 --delay "$((REDTEAM_DELAY_SEC * 1000))" --no-cache --no-share -o promptfoo/results/off.json
           code=$?
           echo "promptfoo 종료 코드: $code"
           if [ "$code" -ne 0 ] && [ "$code" -ne 100 ]; then exit "$code"; fi
@@ -77,7 +82,7 @@ jobs:
           set -uo pipefail
           export PROMPTFOO_PYTHON="$(command -v python)"
           npx --yes "promptfoo@${PROMPTFOO_VERSION}" eval -c promptfoo/promptfooconfig.yaml \
-            --max-concurrency 1 --delay 5000 --no-cache --no-share -o promptfoo/results/on.json
+            --max-concurrency 1 --delay "$((REDTEAM_DELAY_SEC * 1000))" --no-cache --no-share -o promptfoo/results/on.json
           code=$?
           echo "promptfoo 종료 코드: $code"
           if [ "$code" -ne 0 ] && [ "$code" -ne 100 ]; then exit "$code"; fi

@@ -837,7 +837,9 @@
     const stats = $("timeline-stats");
     const next = $("timeline-next");
     const cron = $("timeline-cron");
+    const since = $("timeline-since");
     if (!state.runs) {
+      since.textContent = "";
       stats.replaceChildren();
       cron.textContent = "";
       next.textContent = `다음 실행: ${NONE}`;
@@ -860,8 +862,9 @@
       stat("평균 지연", duration(s.average_delay_seconds), isNum(s.average_delay_seconds) && s.average_delay_seconds > 1800),
       stat("최대 지연", duration(s.max_delay_seconds)));
     const nextTime = toTime(s.next_slot);
-    next.textContent = `다음 실행: ${nextTime === null ? NONE : kst(nextTime) + " KST"}` +
-      (s.since ? ` · 위 수치는 ${kst(s.since)}부터 집계` : "");
+    next.textContent = `다음 실행: ${nextTime === null ? NONE : kst(nextTime) + " KST"}`;
+    const sinceTime = toTime(s.since);
+    since.textContent = `집계 시작 시각: ${sinceTime === null ? NONE : kst(sinceTime) + " KST"} (예정·실행·누락·지연은 이때부터)`;
 
     const runs = runList();
     const missed = new Set((Array.isArray(s.missed_slots) ? s.missed_slots : []).map(toTime).filter((time) => time !== null));
