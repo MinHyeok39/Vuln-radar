@@ -8,7 +8,7 @@ import pytest
 from vuln_radar import pipeline
 from vuln_radar.collectors import epss, kev, nvd
 from vuln_radar.collectors._common import CollectorError
-from vuln_radar.models import CpeMatch, VulnRecord
+from vuln_radar.models import BASIS_NAME_ONLY, CpeMatch, VulnRecord
 from vuln_radar.notifier import SlackNotifier
 
 NOW = datetime(2026, 12, 11, 6, tzinfo=UTC)
@@ -383,3 +383,83 @@ def test_kev_named_cve_in_nvd_window_is_cached_for_later_runs(tmp_path, world, s
     assert any("NVD 레코드 1건 사용" in line and "NVD 레코드 없음 1건: " + WINDOWS in line for line in lines)
     assert slack.payloads[-1:] and "기준선" in json.dumps(slack.payloads[0], ensure_ascii=False)
     assert len(slack.payloads) == 1  # 같은 결과라 알림 없음
+
+
+# ---------------------------------------------------------------- 기록된 이름 일치 CVE 중 저장 결과가 없는 것
+
+PATH_EQUIV = "CVE-2026-105519"  # 실제 bot-state: os-01 이름 일치, 기준선 때 수정분에 있어 재조회에서 빠지고 저장도 안 됨
+
+
+def _kev_path_equiv():
+    return VulnRecord(PATH_EQUIV, "kev", vendor="Microsoft", product="Windows", in_kev=True,
+                      title="Microsoft Windows Improper Resolution of Path Equivalence Vulnerability")
+
+
+def _nvd_path_equiv():
+    raw = {"id": PATH_EQUIV, "vulnStatus": "Received", "published": "2026-12-10T00:00:00.000",
+           "lastModified": "2026-12-11T00:00:00.000",
+           "descriptions": [{"lang": "en", "value": "Windows path equivalence"}]}
+    return nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": raw}]})[0]
+
+
+def _drop_from_cache(tmp_path, *cve_ids):
+    """43aab6d 전 코드처럼 수정분에 있던 KEV 이름 일치 CVE를 저장하지 않은 상태를 만든다."""
+    path = tmp_path / "state" / "nvd_cache.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for cve_id in cve_ids:
+        data["entries"].pop(cve_id)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_uncached_recorded_name_only_cve_is_fetched_once(tmp_path, world, slack):
+    world["kev"] = _kev() + [_kev_path_equiv()]
+    world["nvd"] = [_chrome(), _exchange(), _nvd_path_equiv()]  # 기준선 때 수정분에 있었다
+    assert _run(tmp_path, []) == 0
+    assert world["requested"] == [[FORTI, WINDOWS]]  # 수정분에 있는 PATH_EQUIV는 새 조합 재조회 대상이 아님
+    assert (PATH_EQUIV, "os-01") in _entries(tmp_path)
+    _drop_from_cache(tmp_path, PATH_EQUIV)
+
+    # 다음 실행: 수정분에서 빠졌고 이미 기록된 조합. 예전에는 다시 조회되지 않았다.
+    world["nvd"] = [_chrome(), _exchange()]
+    world["requested"].clear()
+    lines = []
+    assert _run_at(tmp_path, NOW + timedelta(hours=3), lines) == 0
+    assert world["requested"] == [[PATH_EQUIV]]
+    assert any("저장 결과가 아예 없는 1건에서 1건" in line and PATH_EQUIV in line for line in lines)
+    assert PATH_EQUIV in _cache(tmp_path) and _cache(tmp_path)[PATH_EQUIV]["cve"] is None  # NVD에 없음도 저장
+    runs = json.loads((tmp_path / "state" / "runs.json").read_text(encoding="utf-8"))["runs"]
+    assert runs[-1]["collected"]["requeried"] == 1
+
+    # 한 번 저장했으면(없음 포함) 다시 조회하지 않는다.
+    world["requested"].clear()
+    assert _run_at(tmp_path, NOW + timedelta(hours=6)) == 0
+    assert world["requested"] == []
+
+
+def test_uncached_recorded_lookup_is_capped_per_run(tmp_path, world, slack, monkeypatch):
+    assert _run(tmp_path, []) == 0
+    _drop_from_cache(tmp_path, FORTI, WINDOWS)
+    monkeypatch.setattr(pipeline, "UNCACHED_RECORDED_PER_RUN", 1)
+    world["requested"].clear()
+    for hours in (3, 6, 9):
+        assert _run_at(tmp_path, NOW + timedelta(hours=hours)) == 0
+    assert world["requested"] == [[FORTI], [WINDOWS]]  # 실행당 1건, 다 채운 뒤에는 조회 없음
+    assert _entries(tmp_path)[(FORTI, "fw-01")]["status"] == "confirmed"
+
+
+def test_uncached_recorded_targets_include_path_equivalence_cve():
+    from vuln_radar.models import MatchResult
+    from vuln_radar.nvd_cache import NvdCache
+
+    def m(cve, asset="os-01", basis=BASIS_NAME_ONLY):
+        return MatchResult(cve_id=cve, asset_id=asset, basis=basis, evidence="KEV 이름 일치")
+
+    cache = NvdCache()
+    cache.put("CVE-2002-0367", None, NOW - timedelta(days=60))  # 오래됐어도 항목이 있으면 대상 아님
+    matches = [m(PATH_EQUIV), m("CVE-2002-0367"), m("CVE-2026-0005"), m("CVE-2026-0006"),
+               m("CVE-2026-0007", basis="cpe_range")]
+    recorded = {(PATH_EQUIV, "os-01"), ("CVE-2002-0367", "os-01"), ("CVE-2026-0006", "os-01"),
+                ("CVE-2026-0007", "os-01")}
+    window = {"CVE-2026-0006"}  # 이번 수정분에 있으면 그 레코드를 쓰고 저장한다
+    # CVE-2026-0005는 기록에 없는 새 조합이라 _requery_targets 쪽에서 조회한다
+    assert pipeline._uncached_recorded(matches, window, recorded, cache) == [PATH_EQUIV]

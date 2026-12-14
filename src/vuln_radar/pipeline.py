@@ -89,6 +89,9 @@ NVD_CACHE_FILE = "nvd_cache.json"
 NVD_OVERLAP = timedelta(hours=1)  # 직전 수집과 겹쳐 조회하는 폭
 NVD_MAX_RANGE = timedelta(days=120)  # NVD API의 lastModStartDate~EndDate 최대 범위
 CACHE_SAVE_EVERY = 20  # 재조회 결과를 몇 건마다 파일에 쓸지(시간 초과로 끊겨도 진행분을 남긴다)
+# 기록된 KEV 이름 일치 조합인데 nvd_cache에 항목이 아예 없는 CVE를 실행마다 이만큼까지 조회한다.
+# 결과(NVD에 없으면 "없음")를 저장하므로 CVE마다 한 번만 조회한다.
+UNCACHED_RECORDED_PER_RUN = 20
 
 logger = logging.getLogger(__name__)
 Output = Callable[[str], None]
@@ -174,6 +177,21 @@ def _requery_targets(
     return sorted({
         m.cve_id for m in matches
         if m.basis == BASIS_NAME_ONLY and m.cve_id not in nvd_cves and (m.cve_id, m.asset_id) not in recorded
+    })
+
+
+def _uncached_recorded(
+    matches: list[MatchResult], nvd_cves: set[str], recorded: set[tuple[str, str]], cache: NvdCache
+) -> list[str]:
+    """이미 기록된 KEV 이름 일치 조합의 CVE 중 저장 결과가 아예 없는 것(이번 NVD 수정분에 있는 CVE 제외).
+
+    새 조합만 재조회하던 때(첫 실행 등)에 수정분에 있어 재조회에서 빠졌고, 그 뒤로는 기록된 조합이라 다시 조회되지
+    않던 CVE를 채운다. 저장 결과가 오래된 것은 대상이 아니다(새 조합이 생길 때 _requery_targets 쪽이 다시 조회).
+    """
+    return sorted({
+        m.cve_id for m in matches
+        if m.basis == BASIS_NAME_ONLY and m.cve_id not in nvd_cves and (m.cve_id, m.asset_id) in recorded
+        and m.cve_id not in cache.entries
     })
 
 
@@ -327,9 +345,17 @@ def _execute(
     name_only = sorted({m.cve_id for m in matches if m.basis == BASIS_NAME_ONLY and m.cve_id not in window})
     targets = _requery_targets(matches, window, recorded)
     fetch = [cve for cve in targets if not cache.is_fresh(cve, now, cache_days)]
+    uncached = [cve for cve in _uncached_recorded(matches, window, recorded, cache) if cve not in fetch]
+    backfill = uncached[:UNCACHED_RECORDED_PER_RUN]
     if fetch:
         out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건 중 새 조합 {len(targets)}건, "
             f"저장 결과가 없거나 {cache_days}일 지난 {len(fetch)}건을 NVD에서 CVE ID로 조회")
+    if backfill:
+        out(f"[재조회] 기록된 KEV 이름 일치 CVE 중 저장 결과가 아예 없는 {len(uncached)}건에서 "
+            f"{len(backfill)}건(실행당 최대 {UNCACHED_RECORDED_PER_RUN}건)을 NVD에서 CVE ID로 조회: {', '.join(backfill[:5])}"
+            + (" 외" if len(backfill) > 5 else ""))
+        fetch = fetch + backfill
+    if fetch:
         log.requeried = len(fetch)
         try:
             _fetch_into_cache(fetch, cache, cache_path, now=now, persist=not dry_run)
