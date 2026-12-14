@@ -1,7 +1,8 @@
 # vuln-radar
 
 신규 취약점(CISA KEV, NVD API 2.0, FIRST EPSS)을 수집해 가상 소규모 회사의 자산 목록과 맞추고
-슬랙으로 알리는 봇. GitHub Actions가 6시간마다(UTC 0, 6, 12, 18시) 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다.
+슬랙으로 알리는 봇. GitHub Actions가 3시간마다 17분에(UTC 0:17, 3:17, …, 21:17. 한국 시간도 0:17, 3:17, …, 21:17)
+수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다. 정각은 예약 실행이 몰려 늦거나 빠지므로 피했다.
 
 ## 구조
 
@@ -48,7 +49,7 @@ $env:PYTHONPATH = "src"
 .\.venv\Scripts\python.exe scripts\smoke_collect.py          # 소스별 수집 건수만
 ```
 
-한 번 실행하는 순서: KEV 전체 카탈로그와 NVD 최근 12시간 수정분 수집 → 매칭 → KEV 이름으로만 매칭된 CVE는
+한 번 실행하는 순서: KEV 전체 카탈로그와 NVD 수정분(마지막 성공 수집 1시간 전부터, 기록이 없으면 최근 12시간) 수집 → 매칭 → KEV 이름으로만 매칭된 CVE는
 NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → 기록과 비교 → 알림 → 기록 저장.
 
 - KEV 이름 일치 건의 NVD 레코드는 CVE ID로 조회한 결과를 기록 파일 옆 nvd_cache.json에 CVE별로 저장해 쓴다.

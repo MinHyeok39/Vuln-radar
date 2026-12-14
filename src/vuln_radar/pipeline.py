@@ -3,6 +3,9 @@
 사용법(저장소 루트에서):
     python -m vuln_radar --state <state.json 경로> [--dry-run] [--hours 12]
 
+- NVD 수정분은 마지막으로 성공한 수집 시각(state.json nvd_collected_at)의 1시간 전부터 지금까지 조회한다.
+  기록이 없으면 최근 --hours(12)시간, 범위는 NVD 제한인 120일까지. 실행이 끝까지 성공했을 때만 시각을 갱신한다.
+
 - 첫 실행(기록 파일 없음)에는 알림 대신 현재 매칭 전체를 기준선으로 기록하고 요약 한 건만 보낸다.
 - KEV 이름 일치 건의 NVD 재조회 결과는 기록 파일과 같은 폴더의 nvd_cache.json에 CVE별로 저장한다.
   조회는 기록에 없는 새 (CVE, 자산) 조합에 필요한 CVE 중, 저장 결과가 없거나 nvd_requery.cache_days(30일)가
@@ -15,12 +18,13 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import os
 import sys
 from collections import Counter
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import scorer
@@ -44,12 +48,14 @@ from .models import (
 from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
 from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
 from .policy import CHANNEL_SLACK, load_policy
-from .state import StateError, apply, load_state, plan, save_state
+from .state import AlertState, StateError, apply, load_state, plan, save_state
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_HOURS = 12
 SUMMARY_MAX_CHARS = 400
 NVD_CACHE_FILE = "nvd_cache.json"
+NVD_OVERLAP = timedelta(hours=1)  # 직전 수집과 겹쳐 조회하는 폭
+NVD_MAX_RANGE = timedelta(days=120)  # NVD API의 lastModStartDate~EndDate 최대 범위
 CACHE_SAVE_EVERY = 20  # 재조회 결과를 몇 건마다 파일에 쓸지(시간 초과로 끊겨도 진행분을 남긴다)
 
 logger = logging.getLogger(__name__)
@@ -134,6 +140,22 @@ def _fetch_into_cache(
             save_cache(cache, path)
 
 
+def nvd_window_start(state: AlertState | None, now: datetime, default_hours: int) -> tuple[datetime, str]:
+    """NVD 수정분 조회 시작 시각과 그 근거.
+
+    마지막 성공 수집 시각에서 1시간 겹쳐 시작한다. 그 필드가 생기기 전 기록이면 updated_at(기록이 저장된
+    실행은 NVD 수집에 성공했다)을 쓴다. 기록이 없으면 최근 default_hours시간. 120일보다 길면 120일로 자른다.
+    """
+    last = None if state is None else (state.nvd_collected_at or state.updated_at)
+    if last is None:
+        return now - timedelta(hours=default_hours), f"기록 없음, 최근 {default_hours}시간"
+    start = last - NVD_OVERLAP
+    basis = f"마지막 성공 수집 {last.astimezone(UTC):%Y-%m-%d %H:%M}Z에서 1시간 겹침"
+    if now - start > NVD_MAX_RANGE:
+        return now - NVD_MAX_RANGE, basis + ", NVD 제한으로 120일까지만"
+    return min(start, now), basis
+
+
 def run(
     *,
     state_path: Path,
@@ -163,14 +185,23 @@ def run(
     notifier = _preview_notifier(policy.channel) if dry_run else create_notifier(policy.channel, environ=environ)
 
     # 1. 수집. 하나라도 실패하면 알리지도 기록하지도 않는다.
+    nvd_start, nvd_basis = nvd_window_start(state, now, hours)
     try:
         kev_records = kev.collect()
-        nvd_records = nvd.collect(hours=hours)
+        nvd_records = nvd.collect(since=nvd_start, now=now)
     except CollectorError as exc:
         out(f"수집 실패: {exc}")
         return 1
     key_state = "API 키 사용" if environ.get("NVD_API_KEY") else "API 키 없음"
-    out(f"[수집] KEV 카탈로그 {len(kev_records)}건, NVD 최근 {hours}시간 수정분 {len(nvd_records)}건 ({key_state})")
+    out(f"[수집] KEV 카탈로그 {len(kev_records)}건, NVD 수정분 {len(nvd_records)}건 "
+        f"({nvd_start:%Y-%m-%d %H:%M}Z~{now.astimezone(UTC):%Y-%m-%d %H:%M}Z, {nvd_basis}; {key_state})")
+
+    # KEV 이름으로 맞는 CVE가 이번 NVD 수정분에 있으면 그 레코드도 재조회 결과로 저장한다.
+    # 저장하지 않으면 다음 실행부터(수정분에서 빠지고 이미 기록된 조합이라 재조회도 안 해서) NVD 레코드 없이 매칭된다.
+    kev_named = {m.cve_id for m in match(kev_records, assets) if m.basis == BASIS_NAME_ONLY}
+    window_hits = [r for r in nvd_records if r.cve_id in kev_named]
+    for record in window_hits:
+        cache.put(record.cve_id, record.raw, now)
 
     # 2. 매칭, KEV 이름으로만 맞은 건은 NVD에서 CVE ID로 다시 조회해 다시 매칭.
     records: list[VulnRecord] = kev_records + nvd_records
@@ -191,10 +222,21 @@ def run(
         except OSError as exc:
             out(f"재조회 결과 저장 실패: {type(exc).__name__}")
             return 1
+    if window_hits and not dry_run:
+        try:
+            save_cache(cache, cache_path)
+        except OSError as exc:
+            out(f"재조회 결과 저장 실패: {type(exc).__name__}")
+            return 1
     extra = [record for cve in name_only if (record := cache.record(cve)) is not None]
     if name_only:
-        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건: NVD 레코드 {len(extra)}건 사용"
-            f"(이번 조회 {len(fetch)}건, 나머지는 저장 결과)")
+        missing = [cve for cve in name_only if cache.record(cve) is None]
+        out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건(이번 수정분에 있는 것 제외): "
+            f"NVD 레코드 {len(extra)}건 사용(이번 조회 {len(fetch)}건, 나머지는 저장 결과)"
+            + (f", NVD 레코드 없음 {len(missing)}건: {', '.join(missing[:5])}" if missing else ""))
+    if window_hits:
+        out(f"  이번 수정분에 있는 KEV 이름 일치 CVE {len(window_hits)}건의 NVD 레코드를 저장"
+            + ("(dry-run이라 파일에는 안 씀)" if dry_run else ""))
     if extra:
         records += extra
         before = Counter(m.status for m in matches)
@@ -274,8 +316,15 @@ def run(
         delivered: set[tuple[str, str]] = set()
     else:
         delivered = set(report.delivered_keys)
+    # 전송이 실패하면 수집 시각을 올리지 않는다. 다음 실행이 같은 수정분을 다시 보고 못 보낸 알림을 다시 만든다.
+    # (필드가 없던 이전 기록은 updated_at을 기준으로 썼으므로, 그 값을 명시적으로 남긴다)
+    previous_collected = None if state is None else (state.nvd_collected_at or state.updated_at)
+    collected_at = now.astimezone(UTC) if report.error is None else previous_collected
+    new_state = dataclasses.replace(
+        apply(state, decision, delivered=delivered, now=now), nvd_collected_at=collected_at
+    )
     try:
-        save_state(apply(state, decision, delivered=delivered, now=now), state_path)
+        save_state(new_state, state_path)
     except OSError as exc:
         out(f"기록 저장 실패: {type(exc).__name__}")
         return 1
@@ -290,7 +339,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m vuln_radar", description=__doc__.splitlines()[0])
     parser.add_argument("--state", type=Path, required=True, help="알림 기록 파일(state.json) 경로")
     parser.add_argument("--dry-run", action="store_true", help="보내지 않고 보낼 메시지만 출력, 기록도 쓰지 않음")
-    parser.add_argument("--hours", type=int, default=DEFAULT_HOURS, help="NVD 조회 범위(최근 N시간 수정분)")
+    parser.add_argument("--hours", type=int, default=DEFAULT_HOURS,
+                        help="기록에 마지막 NVD 수집 시각이 없을 때의 조회 범위(최근 N시간 수정분)")
     parser.add_argument("--preview", type=int, default=2, help="dry-run 첫 실행에서 보여 줄 예시 메시지 수")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")

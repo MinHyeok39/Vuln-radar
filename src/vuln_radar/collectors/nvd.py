@@ -289,12 +289,17 @@ def collect(
     *,
     hours: int = 24,
     now: datetime | None = None,
+    since: datetime | None = None,
     api_key: str | None = None,
     results_per_page: int = 2000,
     session: HttpSession | None = None,
     sleep: Sleep = time.sleep,
 ) -> list[VulnRecord]:
-    """Fetch CVEs modified during the requested UTC window."""
+    """Fetch CVEs modified during the requested UTC window.
+
+    The window ends at ``now`` (default: current time). It starts at ``since`` when given,
+    otherwise ``hours`` before the end. The NVD API allows at most 120 days per window.
+    """
     if not 0 <= hours <= MAX_HOURS:
         raise ValueError("hours must be between 0 and 2880 (120 days)")
     if not 1 <= results_per_page <= 2000:
@@ -302,8 +307,8 @@ def collect(
     if session is None:
         with new_session() as owned_session:
             return collect(
-                hours=hours, now=now, api_key=api_key, results_per_page=results_per_page,
-                session=owned_session, sleep=sleep,
+                hours=hours, now=now, since=since, api_key=api_key,
+                results_per_page=results_per_page, session=owned_session, sleep=sleep,
             )
 
     if now is None:
@@ -312,7 +317,12 @@ def collect(
         end = now.replace(tzinfo=UTC)
     else:
         end = now.astimezone(UTC)
-    start = end - timedelta(hours=hours)
+    if since is None:
+        start = end - timedelta(hours=hours)
+    else:
+        start = since.replace(tzinfo=UTC) if since.tzinfo is None else since.astimezone(UTC)
+        if not timedelta(0) <= end - start <= timedelta(hours=MAX_HOURS):
+            raise ValueError("since must be at most 120 days before the end of the window")
     params = {
         "lastModStartDate": start.isoformat(timespec="milliseconds"),
         "lastModEndDate": end.isoformat(timespec="milliseconds"),

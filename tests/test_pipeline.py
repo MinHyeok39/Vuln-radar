@@ -80,15 +80,17 @@ class FakePost:
 def world(monkeypatch):
     """가짜 수집기. world['nvd']를 바꿔 실행마다 다른 결과를 준다."""
     data = {"kev": _kev(), "nvd": [_chrome(), _exchange()], "requery": [_forti_nvd()],
-            "requested": [], "fail": None}
+            "requested": [], "fail": None, "windows": []}
 
     def fake_kev(**kwargs):
         if data["fail"] == "kev":
             raise CollectorError("GET kev failed")
         return list(data["kev"])
 
-    def fake_nvd(**kwargs):
-        assert kwargs["hours"] == 12
+    def fake_nvd(*, since, now):
+        if data["fail"] == "nvd":
+            raise CollectorError("GET nvd failed")
+        data["windows"].append((since, now))
         return list(data["nvd"])
 
     def fake_cves(ids, on_result=None):
@@ -300,3 +302,83 @@ def test_corrupt_cache_fails(tmp_path, world, slack):
     lines = []
     assert _run(tmp_path, lines) == 1
     assert slack.payloads == []
+
+
+def _state(tmp_path):
+    return json.loads((tmp_path / "state" / "state.json").read_text(encoding="utf-8"))
+
+
+def _run_at(tmp_path, when, lines=None, **kwargs):
+    return pipeline.run(state_path=tmp_path / "state" / "state.json", now=when, environ={},
+                        out=(lines if lines is not None else []).append, **kwargs)
+
+
+def test_nvd_window_starts_one_hour_before_last_successful_collection(tmp_path, world, slack):
+    lines = []
+    assert _run(tmp_path, lines) == 0
+    assert world["windows"] == [(NOW - timedelta(hours=12), NOW)]  # 기록 없음: 최근 12시간
+    assert _state(tmp_path)["nvd_collected_at"] == NOW.isoformat()
+    assert any("기록 없음, 최근 12시간" in line for line in lines)
+
+    later = NOW + timedelta(hours=7)  # 실행이 늦거나 빠져도 마지막 성공부터 이어서 본다
+    assert _run_at(tmp_path, later) == 0
+    assert world["windows"][-1] == (NOW - timedelta(hours=1), later)
+    assert _state(tmp_path)["nvd_collected_at"] == later.isoformat()
+
+
+def test_failed_collection_keeps_last_collection_time(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    world["fail"] = "nvd"
+    assert _run_at(tmp_path, NOW + timedelta(hours=3)) == 1
+    assert _state(tmp_path)["nvd_collected_at"] == NOW.isoformat()
+    world["fail"] = None
+    later = NOW + timedelta(hours=6)
+    assert _run_at(tmp_path, later) == 0
+    assert world["windows"][-1] == (NOW - timedelta(hours=1), later)
+
+
+def test_failed_delivery_keeps_last_collection_time(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    world["kev"] = _kev() + [VulnRecord("CVE-2026-0009", "kev", vendor="Google", product="Chrome", in_kev=True)]
+    slack.statuses = [400]
+    assert _run_at(tmp_path, NOW + timedelta(hours=3)) == 1
+    assert _state(tmp_path)["nvd_collected_at"] == NOW.isoformat()
+
+
+def test_legacy_state_without_collection_time_uses_updated_at(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    path = tmp_path / "state" / "state.json"
+    data = _state(tmp_path)
+    del data["nvd_collected_at"]
+    data["updated_at"] = (NOW - timedelta(hours=20)).isoformat()
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert _run(tmp_path, []) == 0
+    assert world["windows"][-1] == (NOW - timedelta(hours=21), NOW)
+
+
+def test_nvd_window_is_capped_at_120_days(tmp_path, world, slack):
+    assert _run(tmp_path, []) == 0
+    later = NOW + timedelta(days=200)
+    lines = []
+    assert _run_at(tmp_path, later, lines) == 0
+    assert world["windows"][-1] == (later - timedelta(days=120), later)
+    assert any("120일까지만" in line for line in lines)
+
+
+def test_kev_named_cve_in_nvd_window_is_cached_for_later_runs(tmp_path, world, slack):
+    """KEV 이름 일치 CVE가 기준선 때 NVD 수정분에 있으면 재조회 대상이 아니다. 그 레코드를 저장해야
+    다음 실행(수정분에서 빠지고 이미 기록된 조합)에서도 NVD 레코드로 매칭된다."""
+    forti = _forti_nvd()
+    world["nvd"] = [_chrome(), _exchange(), nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": forti.raw}]})[0]]
+    assert _run(tmp_path, []) == 0
+    assert world["requested"] == [[WINDOWS]]  # FORTI는 수정분에 있어 조회하지 않음
+    assert _cache(tmp_path)[FORTI]["cve"]["id"] == FORTI
+
+    world["nvd"] = [_chrome(), _exchange()]
+    world["requested"].clear()
+    lines = []
+    assert _run_at(tmp_path, NOW + timedelta(hours=3), lines) == 0
+    assert world["requested"] == []
+    assert any("NVD 레코드 1건 사용" in line and "NVD 레코드 없음 1건: " + WINDOWS in line for line in lines)
+    assert slack.payloads[-1:] and "기준선" in json.dumps(slack.payloads[0], ensure_ascii=False)
+    assert len(slack.payloads) == 1  # 같은 결과라 알림 없음

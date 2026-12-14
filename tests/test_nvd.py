@@ -538,3 +538,25 @@ def test_collect_cves_reports_each_result_before_a_later_failure(load_fixture, f
             on_result=lambda cve_id, record: seen.append((cve_id, None if record is None else record.cve_id)),
         )
     assert seen == [("CVE-2026-0001", "CVE-2026-0001"), ("CVE-2026-0002", None)]
+
+
+
+def test_collect_since_sets_window_start(load_fixture, fake_session, sleep_recorder):
+    from datetime import UTC, datetime, timedelta, timezone
+    end = datetime(2026, 12, 14, 0, 17, tzinfo=UTC)
+    session = fake_session({"totalResults": 0, "vulnerabilities": []})
+    since = (end - timedelta(hours=7)).astimezone(timezone(timedelta(hours=9)))
+    assert nvd.collect(since=since, now=end, session=session, sleep=sleep_recorder) == []
+    params = session.calls[0]["params"]
+    assert params["lastModStartDate"] == "2026-12-13T17:17:00.000+00:00"
+    assert params["lastModEndDate"] == "2026-12-14T00:17:00.000+00:00"
+
+
+@pytest.mark.parametrize("offset", [-1, 120 * 24 * 3600 + 1])
+def test_collect_since_rejects_window_outside_nvd_limit(fake_session, sleep_recorder, offset):
+    from datetime import UTC, datetime, timedelta
+    end = datetime(2026, 12, 14, tzinfo=UTC)
+    session = fake_session()
+    with pytest.raises(ValueError, match="120 days"):
+        nvd.collect(since=end - timedelta(seconds=offset), now=end, session=session, sleep=sleep_recorder)
+    assert session.calls == []

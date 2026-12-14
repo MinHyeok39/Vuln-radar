@@ -275,3 +275,44 @@ def test_baseline(transport):
     assert report.error is None
     assert posts == [(URL, message.payload, 30.0)]
     assert sleeps == []
+
+
+def _blocks_of(alert):
+    message, = SlackNotifier(None).render_alerts([alert])
+    return message.payload["blocks"]
+
+
+def test_cpe_and_version_range_are_inline_code():
+    evidence = "NVD CPE cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:* (v >= 2.4.0, v < 2.4.60)"
+    blocks = _blocks_of(make_alert(evidence=evidence))
+    texts = [b["text"]["text"] for b in blocks if b["type"] == "section" and "text" in b]
+    assert "NVD CPE `cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*` (`v &gt;= 2.4.0, v &lt; 2.4.60`)" in texts
+    # 코드 밖에는 :a: 나 * 가 남지 않는다
+    rendered = next(t for t in texts if t.startswith("NVD CPE"))
+    outside = "".join(rendered.split("`")[0::2])
+    assert ":a:" not in outside and "*" not in outside
+
+
+def test_external_names_with_mrkdwn_characters_are_code_and_escaped():
+    blocks = _blocks_of(make_alert(evidence="CNA *bold* :fire: <!channel> & co (status=affected)"))
+    texts = [b["text"]["text"] for b in blocks if b["type"] == "section" and "text" in b]
+    assert "`CNA *bold* :fire: &lt;!channel&gt; &amp; co` (`status=affected`)" in texts
+    assert all("<!channel>" not in json.dumps(b) for b in blocks)
+
+
+def test_description_is_plain_text_without_emoji_conversion():
+    alert = make_alert()
+    alert = Alert(alert.match, alert.priority, alert.asset,
+                  summary="Use *after* free :a: in _x_ <!here> <https://evil.example|click> & more")
+    blocks = _blocks_of(alert)
+    summary = [b for b in blocks if b["type"] == "section" and b.get("text", {}).get("type") == "plain_text"]
+    assert summary == [{"type": "section", "text": {
+        "type": "plain_text", "emoji": False,
+        "text": "Use *after* free :a: in _x_ &lt;!here&gt; &lt;https://evil.example|click&gt; &amp; more"}}]
+
+
+def test_evidence_without_special_characters_stays_plain():
+    from vuln_radar.notifier import evidence_mrkdwn
+    assert evidence_mrkdwn("KEV 이름 일치 (Microsoft / Windows), 버전 정보 없음") == \
+        "KEV 이름 일치 (`Microsoft / Windows`), 버전 정보 없음"
+    assert evidence_mrkdwn("a `b` c ()") == "`a 'b' c` ()"

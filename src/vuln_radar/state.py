@@ -64,6 +64,8 @@ class AlertState:
     baseline_at: datetime
     updated_at: datetime
     entries: dict[_Key, StateEntry]
+    # 마지막으로 성공한 NVD 수집의 조회 끝 시각. 다음 실행은 여기서 1시간 겹쳐 조회한다.
+    nvd_collected_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -124,10 +126,12 @@ def load_state(path: str | Path) -> AlertState | None:
                     notified_at=None if notified_at is None else _read_time(notified_at),
                 )
 
+        nvd_collected_at = data.get("nvd_collected_at")
         return AlertState(
             baseline_at=_read_time(data["baseline_at"]),
             updated_at=_read_time(data["updated_at"]),
             entries=entries,
+            nvd_collected_at=None if nvd_collected_at is None else _read_time(nvd_collected_at),
         )
     except FileNotFoundError:
         if Path(path).is_symlink():
@@ -154,6 +158,9 @@ def save_state(state: AlertState, path: str | Path) -> None:
         "version": _VERSION,
         "baseline_at": _write_time(state.baseline_at),
         "updated_at": _write_time(state.updated_at),
+        "nvd_collected_at": (
+            None if state.nvd_collected_at is None else _write_time(state.nvd_collected_at)
+        ),
         "entries": entries,
     }
 
@@ -228,4 +235,9 @@ def apply(
             notified_at=now if sent else notified_at,
         )
     baseline_at = now if plan.baseline or state is None else state.baseline_at
-    return AlertState(baseline_at=baseline_at, updated_at=now, entries=entries)
+    return AlertState(
+        baseline_at=baseline_at,
+        updated_at=now,
+        entries=entries,
+        nvd_collected_at=None if state is None else state.nvd_collected_at,
+    )

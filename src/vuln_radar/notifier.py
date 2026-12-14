@@ -39,6 +39,10 @@ PRIORITY_EMOJI = {
     PRIORITY_LOW: ":large_blue_circle:",
 }
 _ENTITY = re.compile(r"&(?:amp|lt|gt);")
+# 매칭 근거에서 인라인 코드로 감쌀 부분: CPE 문자열과 괄호 안(버전 범위, 이름, status 등)
+_CODE_PART = re.compile(r"cpe:2\.3:[^\s()]+|\([^()]*\)")
+# 코드 밖에 남은 텍스트에 이 문자가 있으면 mrkdwn 서식(굵게, 기울임, 취소선, 이모지)이 될 수 있어 코드로 감싼다
+_MRKDWN_SPECIAL = re.compile(r"[*_~`:]")
 _LOG = logging.getLogger(__name__)
 _HTTP_LOG = logging.getLogger("urllib3.connectionpool")
 
@@ -83,6 +87,32 @@ class Notifier(ABC):
 
 def escape_slack(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _code(text: str) -> str:
+    """인라인 코드. 안에서는 서식과 :이모지:가 해석되지 않는다. 제어 문자 이스케이프는 그대로 한다."""
+    return f"`{escape_slack(text.replace('`', "'"))}`" if text else ""
+
+
+def evidence_mrkdwn(evidence: str) -> str:
+    """매칭 근거를 mrkdwn으로. CPE와 괄호 안 버전 범위는 인라인 코드로 감싼다."""
+    parts = []
+    position = 0
+    for found in _CODE_PART.finditer(evidence):
+        parts.append(_plain_mrkdwn(evidence[position:found.start()]))
+        token = found.group()
+        parts.append(f"({_code(token[1:-1])})" if token.startswith("(") else _code(token))
+        position = found.end()
+    parts.append(_plain_mrkdwn(evidence[position:]))
+    return "".join(parts)
+
+
+def _plain_mrkdwn(text: str) -> str:
+    if not _MRKDWN_SPECIAL.search(text):
+        return escape_slack(text)
+    stripped = text.strip()
+    lead, trail = text[: len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+    return f"{escape_slack(lead)}{_code(stripped)}{escape_slack(trail)}"
 
 
 def _escaped_chunks(text: str, limit: int) -> Iterator[str]:
@@ -168,6 +198,11 @@ class SlackNotifier(Notifier):
         for chunk in _escaped_chunks(escaped, min(3000, self._block_budget)):
             yield {"type": "section", "text": _mrkdwn(chunk)}
 
+    def _plain_sections(self, escaped: str) -> Iterator[dict]:
+        """외부 피드 설명용. plain_text라 mrkdwn 서식이 없고 emoji=False라 :코드:가 이모지로 바뀌지 않는다."""
+        for chunk in _escaped_chunks(escaped, min(3000, self._block_budget)):
+            yield {"type": "section", "text": {"type": "plain_text", "text": chunk, "emoji": False}}
+
     def _fields(self, values: Sequence[tuple[str, str]]) -> Iterator[dict]:
         fields = []
         size = 0
@@ -203,7 +238,7 @@ class SlackNotifier(Notifier):
             flags.append(escape_slack(f"재알림: 이전 {previous} → 지금 {label}/{status}"))
         yield from self._sections("\n".join(flags))
         if alert.summary:
-            yield from self._sections(escape_slack(alert.summary))
+            yield from self._plain_sections(escape_slack(alert.summary))
 
         asset_text = f"{asset.id}\n{asset.vendor} {asset.product} {asset.version}"
         if asset.eol:
@@ -218,7 +253,7 @@ class SlackNotifier(Notifier):
             ("CVSS", cvss),
             ("우선순위 이유", "\n".join(priority.reasons) or "없음"),
         ])
-        yield from self._sections(escape_slack(match.evidence))
+        yield from self._sections(evidence_mrkdwn(match.evidence))
         yield {
             "type": "actions",
             "elements": [{

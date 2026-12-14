@@ -184,3 +184,32 @@ def test_invalid_timestamp_raises(tmp_path, should_notify):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(StateError):
         load_state(path)
+
+
+def test_nvd_collected_at_round_trip_and_legacy_files(tmp_path):
+    from datetime import UTC, datetime
+    from vuln_radar import state as st
+    when = datetime(2026, 12, 14, 0, 17, tzinfo=UTC)
+    path = tmp_path / "state.json"
+    base = st.AlertState(baseline_at=when, updated_at=when, entries={})
+    st.save_state(base, path)
+    assert json.loads(path.read_text(encoding="utf-8"))["nvd_collected_at"] is None
+    assert st.load_state(path).nvd_collected_at is None
+
+    st.save_state(st.AlertState(baseline_at=when, updated_at=when, entries={}, nvd_collected_at=when), path)
+    assert st.load_state(path).nvd_collected_at == when
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["nvd_collected_at"]  # 필드가 생기기 전 기록
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert st.load_state(path).nvd_collected_at is None
+
+    for bad in ("2026-12-14T00:17:00", 5, "x"):
+        data["nvd_collected_at"] = bad
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(st.StateError):
+            st.load_state(path)
+
+    previous = st.AlertState(baseline_at=when, updated_at=when, entries={}, nvd_collected_at=when)
+    empty = st.plan(previous, [], lambda priority, status: True)
+    assert st.apply(previous, empty, delivered=set(), now=when).nvd_collected_at == when
