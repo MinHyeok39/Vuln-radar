@@ -26,8 +26,10 @@ from .models import (
     PRIORITY_ORDER,
     PRIORITY_UNSCORED,
     PRIORITY_URGENT,
+    EXCLUDE_LABELS,
     Alert,
     BaselineNotice,
+    RulesChangeNotice,
 )
 from .llm import ai_block
 from .policy import CHANNEL_SLACK
@@ -44,6 +46,7 @@ _ENTITY = re.compile(r"&(?:amp|lt|gt);")
 _CODE_PART = re.compile(r"cpe:2\.3:[^\s()]+|\([^()]*\)")
 # 코드 밖에 남은 텍스트에 이 문자가 있으면 mrkdwn 서식(굵게, 기울임, 취소선, 이모지)이 될 수 있어 코드로 감싼다
 _MRKDWN_SPECIAL = re.compile(r"[*_~`:]")
+RULES_DEMOTED_SHOWN = 10  # 규칙 변경 요약에 이름을 적는 "이전 확정에서 바뀐 쌍" 수
 _LOG = logging.getLogger(__name__)
 _HTTP_LOG = logging.getLogger("urllib3.connectionpool")
 
@@ -74,6 +77,10 @@ class Notifier(ABC):
     @abstractmethod
     def render_baseline(self, notice: BaselineNotice) -> list[OutgoingMessage]:
         """기준선 요약을 채널의 메시지 형식으로 변환한다."""
+
+    @abstractmethod
+    def render_rules_change(self, notice: RulesChangeNotice) -> list[OutgoingMessage]:
+        """매칭 규칙 버전이 바뀐 첫 실행의 전환·제외 요약을 채널의 메시지 형식으로 변환한다."""
 
     @abstractmethod
     def deliver(self, messages: Sequence[OutgoingMessage]) -> DeliveryReport:
@@ -333,6 +340,38 @@ class SlackNotifier(Notifier):
         blocks = [_header(title, self._block_budget), *self._sections(escape_slack(summary))]
         if len(blocks) > self._max_blocks or sum(map(_block_chars, blocks)) > self._block_budget:
             raise NotifierError("Slack message limits cannot fit the baseline notice")
+        return [self._message(blocks, (), preview)]
+
+    def render_rules_change(self, notice: RulesChangeNotice) -> list[OutgoingMessage]:
+        title = f":arrows_counterclockwise: vuln-radar 매칭 규칙 v{notice.from_version} → v{notice.to_version} 적용"
+        confirmed = sum(notice.confirmed.values())
+        excluded = sum(notice.excluded.values())
+        by_priority = ", ".join(
+            f"{PRIORITY_LABELS[level]} {notice.confirmed[level]}" for level in PRIORITY_ORDER if notice.confirmed.get(level)
+        ) or "없음"
+        by_reason = ", ".join(
+            f"{label} {notice.excluded[reason]}" for reason, label in EXCLUDE_LABELS.items() if notice.excluded.get(reason)
+        ) or "없음"
+        lines = [
+            f"확인 필요 → 확정 {confirmed}건({by_priority}). 규칙이 바뀌어 생긴 전환이라 건별 알림은 보내지 않고 기록만 바꿨습니다.",
+            f"제외 {excluded}건({by_reason}). 확인 필요·매칭 집계에서 빼고 대시보드 '제외' 목록에 사유와 함께 남겼습니다.",
+            f"확인 필요로 남은 쌍 {notice.review}건. 새 매칭 알림 {notice.new_alerts}건은 평소대로 따로 보냅니다.",
+        ]
+        if notice.examples:
+            shown = ", ".join(f"{cve} ({asset})" for cve, asset in notice.examples)
+            rest = confirmed - len(notice.examples)
+            lines.append(f"확정 전환 중 우선순위가 높은 것: {shown}" + (f" 외 {rest}건" if rest > 0 else ""))
+        if notice.demoted:
+            shown = ", ".join(
+                f"{cve} ({asset}, {'확인 필요' if reason == 'review' else EXCLUDE_LABELS[reason]})"
+                for cve, asset, reason in notice.demoted[:RULES_DEMOTED_SHOWN])
+            rest = len(notice.demoted) - RULES_DEMOTED_SHOWN
+            lines.append(f"이전 확정에서 바뀐 쌍 {len(notice.demoted)}건(근거는 대시보드): {shown}" + (f" 외 {rest}건" if rest > 0 else ""))
+        summary = "\n".join(lines)
+        preview = f"{title}\n{summary}"
+        blocks = [_header(title, self._block_budget), *self._sections(escape_slack(summary))]
+        if len(blocks) > self._max_blocks or sum(map(_block_chars, blocks)) > self._block_budget:
+            raise NotifierError("Slack message limits cannot fit the rules change notice")
         return [self._message(blocks, (), preview)]
 
     def _redact(self, text: str) -> str:

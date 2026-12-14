@@ -2,6 +2,11 @@
 # vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
 # aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
 # eol: true는 벤더 지원이 끝난 버전이다(생략하면 false). 알림에 "지원 종료 버전"을 붙인다.
+# version은 화면·알림에 보이는 표기다. 그 표기로 버전을 비교할 수 없는 자산만 비교용 값을 따로 둔다(출처는 KB 번호로):
+#   match_version  버전 범위 비교용 빌드 번호(packaging으로 읽히는 값). 없으면 version으로 비교한다.
+#   cpe_version    NVD CPE version 칸 기준값, cpe_update  update 칸 기준값(CPE가 정확한 값을 적었을 때 칸별로 비교)
+#   edition        에디션(기록·화면용, 매칭에는 쓰지 않음)
+#   eol_date       지원 종료일. 이날 이후 공개된 CVE는 "이름만 일치 제외"를 하지 않고 확인 필요로 둔다
 # group은 대시보드 묶음: endpoint(임직원 PC·도구), server(서버), network(네트워크 장비·저장장치).
 assets:
   - id: fw-01
@@ -61,6 +66,10 @@ assets:
     vendor: Microsoft
     product: Exchange Server
     version: "2019 CU13"
+    # 비교용 값: Exchange Server 2019 CU13 SU4(2023-11-14, KB5032146) 빌드. NVD CPE는 exchange_server:2019:cumulative_update_13
+    match_version: "15.2.1258.28"
+    cpe_version: "2019"
+    cpe_update: cumulative_update_13
     group: server
     purpose: 사내 이메일 및 일정 공유 서버
     aliases:
@@ -148,9 +157,13 @@ assets:
     vendor: Microsoft
     product: Windows
     version: "11 23H2"
+    # 비교용 값: 2024-01-09 누적 업데이트 KB5034123 적용 빌드(다른 자산과 같은 2024년 1월 시점)
+    match_version: "10.0.22631.3007"
+    edition: Enterprise
     group: endpoint
     purpose: 임직원 업무용 PC 표준 운영체제
     eol: true  # Windows 11 23H2는 지원 종료. Microsoft CNA가 새 CVE에 23H2를 적지 않는다
+    eol_date: 2026-11-10  # Windows 11 Enterprise 23H2 지원 종료일
     aliases:
       - source: kev
         vendor: Microsoft

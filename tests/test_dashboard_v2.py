@@ -40,7 +40,7 @@ def test_assets_have_valid_groups():
 def test_dashboard_v2_has_groups_and_feeds(tmp_path, world, slack):
     assert _run(tmp_path) == 0
     board = _read(tmp_path, "dashboard.json")
-    assert board["version"] == 2
+    assert board["version"] == 3
     assert {a["id"]: a["group"] for a in board["assets"]}["os-01"] == "endpoint"
     assert all(item["asset"]["group"] in ASSET_GROUPS for item in board["items"])
     assert board["feeds"] == {
@@ -52,7 +52,7 @@ def test_dashboard_v2_has_groups_and_feeds(tmp_path, world, slack):
 def test_runs_v3_records_cumulative_counts(tmp_path, world, slack):
     assert _run(tmp_path) == 0
     runs = _read(tmp_path, "runs.json")
-    assert runs["version"] == 3 and _read(tmp_path, "dashboard.json")["version"] == 2
+    assert runs["version"] == 3 and _read(tmp_path, "dashboard.json")["version"] == 3
     run = runs["runs"][-1]
     state = _read(tmp_path, "state.json")
     entries = [e for assets in state["entries"].values() for e in assets.values()]

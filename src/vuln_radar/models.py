@@ -7,7 +7,8 @@
 
 매칭·우선순위 단계
     - ``Asset``/``AssetAlias``: assets.yaml의 자산 하나와 그 자산의 다른 표기(KEV·CNA·CPE).
-    - ``MatchResult``: (CVE, 자산) 한 쌍이 어떤 근거로 매칭됐는지. 제외된 쌍은 만들지 않는다.
+    - ``MatchResult``: (CVE, 자산) 한 쌍이 어떤 근거로 매칭됐는지(확정·확인 필요).
+    - ``Exclusion``: 이름은 맞았지만 규칙에 따라 제외한 쌍과 그 사유. 알리지 않고 대시보드에만 남긴다.
     - ``PriorityResult``: CVE 하나의 우선순위와 그 이유.
 
 알림 단계
@@ -52,6 +53,7 @@ class CpeMatch:
 
     ``version``은 CPE 문자열의 version 칸이다. ``*``(전체)나 ``-``(해당 없음)이면 None이고,
     그때는 version_start_*/version_end_* 범위를 본다. 범위 값도 없으면 "모든 버전"이다.
+    ``update``는 update 칸(예: exchange_server:2019:``cumulative_update_13``). ``*``이면 None, ``-``는 그대로 둔다.
     """
 
     criteria: str
@@ -64,6 +66,7 @@ class CpeMatch:
     version_end_excluding: str | None = None
     vulnerable: bool = True
     match_criteria_id: str | None = None
+    update: str | None = None
 
 
 AFFECTED_STATUSES = frozenset({"affected", "unaffected", "unknown"})
@@ -231,10 +234,19 @@ ASSET_GROUPS = ("endpoint", "server", "network")
 class Asset:
     """assets.yaml의 자산 하나. vendor/product는 KEV 표기를 기준으로 적는다.
 
-    ``version``은 자산에 설치된 버전 문자열 그대로다("7.2.5", "2019 CU13", "9.3p1" 등).
+    ``version``은 화면·알림에 보여 주는 버전 문자열 그대로다("7.2.5", "2019 CU13", "11 23H2" 등).
     비교할 수 있는지는 matcher가 판단한다.
     ``eol``이 True면 벤더 지원이 끝난 버전이다. 알림에 "지원 종료 버전"을 붙인다.
     ``group``은 대시보드 묶음(endpoint 임직원 PC·도구, server 서버, network 네트워크 장비). 없으면 None.
+
+    비교용 값(모두 선택). 표시 버전으로 비교할 수 없는 자산만 적고, 출처(KB 번호 등)를 assets.yaml 주석에 남긴다.
+    - ``match_version``: 버전 범위 비교에 쓰는 값(packaging으로 읽히는 빌드 번호. 예: Windows 10.0.22631.3007).
+      없으면 ``version``으로 비교한다.
+    - ``cpe_version``, ``cpe_update``: NVD CPE의 version·update 칸 기준값(예: Exchange 2019 / cumulative_update_13).
+      CPE가 version 칸에 정확한 값을 적었으면 칸별로 이 값과 비교한다.
+    - ``edition``: 에디션(예: Enterprise). 기록·화면용이며 매칭에는 쓰지 않는다.
+    - ``eol_date``: 지원 종료일. 이 날 이후 공개된 CVE는 벤더 목록에 이 버전이 빠졌을 수 있어 "이름만 일치 제외"를
+      하지 않는다(matcher 참고).
     """
 
     id: str
@@ -245,10 +257,27 @@ class Asset:
     aliases: list[AssetAlias] = field(default_factory=list)
     eol: bool = False
     group: str | None = None
+    match_version: str | None = None
+    cpe_version: str | None = None
+    cpe_update: str | None = None
+    edition: str | None = None
+    eol_date: date | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "vendor", "product", "version"):
             _require_text(getattr(self, name), f"asset {name}")
+        for name in ("match_version", "cpe_version", "cpe_update", "edition"):
+            if getattr(self, name) is not None:
+                _require_text(getattr(self, name), f"asset {name}")
+        if self.cpe_update is not None and self.cpe_version is None:
+            raise ValueError("asset cpe_update needs cpe_version")
+        if isinstance(self.eol_date, str):
+            try:
+                self.eol_date = date.fromisoformat(self.eol_date)
+            except ValueError:
+                raise ValueError("asset eol_date must be YYYY-MM-DD") from None
+        if self.eol_date is not None and (isinstance(self.eol_date, datetime) or not isinstance(self.eol_date, date)):
+            raise ValueError("asset eol_date must be YYYY-MM-DD")
         if not isinstance(self.eol, bool):
             raise ValueError("asset eol must be true or false")
         if self.group is not None and self.group not in ASSET_GROUPS:
@@ -285,9 +314,46 @@ BASIS_LABELS = {
 }
 
 
+EXCLUDE_RANGE = "range"
+"""버전 범위 밖(CPE·CNA 범위나 정확한 버전이 자산 버전을 포함하지 않음)."""
+EXCLUDE_CPE_FIELDS = "cpe_fields"
+"""CPE의 version·update 칸 값이 자산의 CPE 기준값과 다르다."""
+EXCLUDE_EXPLICIT = "explicit_range"
+"""명시 범위 우선: 범위 없는 항목(CPE "모든 버전", CNA "*")은 해당이지만, 같은 제품의 명시 범위가 제외한다."""
+EXCLUDE_NOT_LISTED = "not_listed"
+"""이름만 일치 제외: NVD 분석 CPE나 CNA 영향 제품에 같은 벤더 제품 목록이 있는데 이 자산 표기가 없다."""
+EXCLUDE_LABELS = {
+    EXCLUDE_RANGE: "버전 범위 밖",
+    EXCLUDE_CPE_FIELDS: "CPE 버전·업데이트 다름",
+    EXCLUDE_EXPLICIT: "명시 범위 우선",
+    EXCLUDE_NOT_LISTED: "벤더 목록에 없음",
+}
+
+
+@dataclass(slots=True)
+class Exclusion:
+    """벤더·제품명은 맞았지만 규칙에 따라 제외한 (CVE, 자산) 한 쌍. 알리지 않고 기록(state)에도 두지 않는다.
+
+    대시보드에서 따로 보도록 사유(EXCLUDE_*)와 사람이 읽는 근거를 남긴다.
+    """
+
+    cve_id: str
+    asset_id: str
+    reason: str
+    evidence: str
+
+    def __post_init__(self) -> None:
+        self.cve_id = normalize_cve_id(self.cve_id)
+        if self.reason not in EXCLUDE_LABELS:
+            raise ValueError(f"unknown exclusion reason: {self.reason!r}")
+
+    def to_dict(self) -> dict[str, Any]:
+        return _jsonable(asdict(self))
+
+
 @dataclass(slots=True)
 class MatchResult:
-    """(CVE, 자산) 한 쌍의 매칭 결과. ④ 제외된 쌍은 MatchResult를 만들지 않는다.
+    """(CVE, 자산) 한 쌍의 매칭 결과. ④ 제외된 쌍은 MatchResult 대신 Exclusion으로 남긴다.
 
     - ``basis``: 매칭 근거(BASIS_*). ``status``는 basis에서 정해진다(BASIS_STATUS).
     - ``evidence``: 사람이 읽는 근거. 어떤 소스의 어떤 항목이 어떤 범위로 일치했는지,
@@ -431,6 +497,38 @@ class Alert:
     @property
     def nvd_url(self) -> str:
         return NVD_DETAIL_URL.format(cve_id=self.match.cve_id)
+
+
+@dataclass(slots=True)
+class RulesChangeNotice:
+    """매칭 규칙 버전이 바뀐 첫 실행에서 확인 필요 → 확정 전환과 제외를 개별 알림 대신 알리는 요약 한 건.
+
+    - ``confirmed``: 확인 필요 → 확정으로 바뀐 쌍 수(우선순위별, PRIORITY_* 키).
+    - ``excluded``: 기록에서 뺀 쌍 수(사유별, EXCLUDE_* 키).
+    - ``review``: 바뀐 뒤 확인 필요로 남은 쌍 수. ``new_alerts``: 이번 실행에 따로 보내는 새 매칭 알림 수.
+    - ``examples``: 전환된 쌍 중 우선순위가 높은 앞 몇 건의 (CVE, 자산 id).
+    - ``demoted``: 이전에 확정이었는데 이번에 제외되거나 확인 필요가 된 쌍(CVE, 자산 id, EXCLUDE_* 사유 또는 "review").
+    """
+
+    from_version: int
+    to_version: int
+    confirmed: dict[str, int] = field(default_factory=dict)
+    excluded: dict[str, int] = field(default_factory=dict)
+    review: int = 0
+    new_alerts: int = 0
+    examples: list[tuple[str, str]] = field(default_factory=list)
+    demoted: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        for _, _, reason in self.demoted:
+            if reason != "review" and reason not in EXCLUDE_LABELS:
+                raise ValueError(f"unknown demotion reason: {reason!r}")
+        for priority in self.confirmed:
+            if priority not in PRIORITY_LABELS:
+                raise ValueError(f"unknown priority: {priority!r}")
+        for reason in self.excluded:
+            if reason not in EXCLUDE_LABELS:
+                raise ValueError(f"unknown exclusion reason: {reason!r}")
 
 
 @dataclass(slots=True)

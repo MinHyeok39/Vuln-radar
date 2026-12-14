@@ -1,4 +1,8 @@
-"""(CVE, 자산)별 알림 기준선과 재알림 기록."""
+"""(CVE, 자산)별 알림 기준선과 재알림 기록.
+
+match_rules: 이 기록을 만든 매칭 규칙 버전(matcher.MATCH_RULES_VERSION). 필드가 없던 기록은 1이다. 버전이 바뀐 첫
+실행은 확인 필요 → 확정 전환을 개별로 알리지 않고 기록만 바꾼다(plan quiet_transitions, pipeline이 요약 1건을 보낸다).
+"""
 
 from __future__ import annotations
 
@@ -66,6 +70,7 @@ class AlertState:
     entries: dict[_Key, StateEntry]
     # 마지막으로 성공한 NVD 수집의 조회 끝 시각. 다음 실행은 여기서 1시간 겹쳐 조회한다.
     nvd_collected_at: datetime | None = None
+    match_rules: int = 1
 
 
 @dataclass(frozen=True)
@@ -127,11 +132,15 @@ def load_state(path: str | Path) -> AlertState | None:
                 )
 
         nvd_collected_at = data.get("nvd_collected_at")
+        match_rules = data.get("match_rules", 1)
+        if type(match_rules) is not int or match_rules < 1:
+            raise ValueError("invalid match_rules")
         return AlertState(
             baseline_at=_read_time(data["baseline_at"]),
             updated_at=_read_time(data["updated_at"]),
             entries=entries,
             nvd_collected_at=None if nvd_collected_at is None else _read_time(nvd_collected_at),
+            match_rules=match_rules,
         )
     except FileNotFoundError:
         if Path(path).is_symlink():
@@ -162,6 +171,7 @@ def save_state(state: AlertState, path: str | Path) -> None:
             None if state.nvd_collected_at is None else _write_time(state.nvd_collected_at)
         ),
         "entries": entries,
+        "match_rules": state.match_rules,
     }
 
     path = Path(path)
@@ -184,8 +194,14 @@ def plan(
     state: AlertState | None,
     pairs: Iterable[_Pair],
     should_notify: Callable[[str, str], bool],
+    *,
+    quiet_transitions: bool = False,
 ) -> Plan:
-    """각 쌍의 최고 수준을 고른 뒤 필요한 알림을 정한다."""
+    """각 쌍의 최고 수준을 고른 뒤 필요한 알림을 정한다.
+
+    quiet_transitions면(매칭 규칙이 바뀐 첫 실행) 기록된 쌍의 확인 필요 → 확정 전환은 알리지 않고 기록만 바꾼다.
+    새 쌍과 같은 상태에서의 등급 상승은 평소대로 알린다.
+    """
     selected: dict[_Key, tuple[_Pair, Level]] = {}
     for match, priority in pairs:
         key = match.cve_id, match.asset_id
@@ -200,6 +216,8 @@ def plan(
     notifications = []
     for key, ((match, priority), current) in selected.items():
         previous = state.entries[key].level if key in state.entries else None
+        if quiet_transitions and previous is not None and previous.status != current.status:
+            continue
         if should_notify(current.priority, current.status) and (
             previous is None or current > previous
         ):
@@ -213,12 +231,20 @@ def apply(
     *,
     delivered: set[_Key],
     now: datetime,
+    drop: Iterable[_Key] = (),
+    match_rules: int | None = None,
 ) -> AlertState:
-    """기준선과 전송 결과를 반영한 새 기록을 만든다."""
+    """기준선과 전송 결과를 반영한 새 기록을 만든다.
+
+    drop: 규칙에 따라 제외된 쌍. 기록에서 지운다(다시 매칭되면 새 쌍으로 알린다).
+    match_rules: 새 기록의 매칭 규칙 버전. None이면 이전 값(없으면 1)을 그대로 둔다.
+    """
     if now.utcoffset() is None:
         raise ValueError("now must include a time zone")
     now = now.astimezone(UTC)
     entries = {} if state is None else state.entries.copy()
+    for key in drop:
+        entries.pop(key, None)
     pending = {(match.cve_id, match.asset_id) for match, _, _ in plan.to_notify}
     for match, priority in plan.pairs:
         key = match.cve_id, match.asset_id
@@ -235,9 +261,12 @@ def apply(
             notified_at=now if sent else notified_at,
         )
     baseline_at = now if plan.baseline or state is None else state.baseline_at
+    if match_rules is None:
+        match_rules = 1 if state is None else state.match_rules
     return AlertState(
         baseline_at=baseline_at,
         updated_at=now,
         entries=entries,
         nvd_collected_at=None if state is None else state.nvd_collected_at,
+        match_rules=match_rules,
     )

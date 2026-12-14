@@ -11,9 +11,9 @@
 
 ```
 src/vuln_radar/models.py        공통 모델: 수집 출력(VulnRecord, CpeMatch, AffectedProduct), 자산(Asset),
-                                매칭 결과(MatchResult), 우선순위 결과(PriorityResult)
+                                매칭 결과(MatchResult), 제외(Exclusion), 우선순위 결과(PriorityResult)
 src/vuln_radar/collectors/      소스별 수집기와 공통 HTTP 도구(_common.py)
-src/vuln_radar/matcher.py       자산 매칭: CPE 범위 → CNA 범위 → 이름만 일치(확인 필요) 순, 결과마다 근거
+src/vuln_radar/matcher.py       자산 매칭(규칙 v2): CPE·CNA 범위 → 명시 범위 우선 → 이름만 일치(제외·확인 필요), 결과마다 근거
 src/vuln_radar/scorer.py        우선순위: 긴급(KEV) / 높음 / 보통 / 평가 전 / 낮음
 src/vuln_radar/policy.py        알림 정책: 등급·매칭 상태별 알림 여부, 알림 채널(config.yaml notify)
 src/vuln_radar/state.py         중복 알림 기록: (CVE, 자산)별 최고 수준, 재알림 규칙, 첫 실행 기준선
@@ -70,6 +70,41 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
   이미 기록된 조합인데 저장 결과가 아예 없는 CVE(예: 기준선 때 NVD 수정분에 있어 재조회에서 빠진 것)는 실행당
   최대 20건까지 한 번만 조회해 저장한다(NVD에 없으면 "없음"으로 저장해 다시 조회하지 않는다).
 
+### 매칭 규칙(v2)
+
+이름(벤더·제품, 별칭 포함)이 맞은 (CVE, 자산)을 다음 순서로 판정한다. 결과는 확정 / 확인 필요 / 제외다.
+
+- 비교용 값(assets.yaml): `version`은 화면·알림에 보이는 표시용이고, 비교는 따로 적은 값으로 한다.
+  - `match_version`: 범위 비교에 쓰는 빌드 번호. 없으면 `version`을 쓴다.
+    os-01 `10.0.22631.3007`(2024-01-09 KB5034123), mail-01 `15.2.1258.28`(Exchange 2019 CU13 SU4, 2023-11-14 KB5032146).
+  - `cpe_version`·`cpe_update`: CPE의 version·update 칸 기준값. mail-01은 `2019`·`cumulative_update_13`.
+  - `edition`(참고 표시용), `eol_date`: 지원 종료일(아래 지원 종료 예외에 쓴다).
+- CPE 칸 비교: CPE에 version·update 값이 적혀 있으면 자산 기준값과 칸별로 비교해 다르면 제외한다(update `*`는 모든 업데이트).
+  CPE에 update가 있는데 자산에 `cpe_update`가 없으면 확인 필요.
+- 범위 비교: CPE 범위(versionStart/End)와 CNA 영향 범위(version·lessThan·lessThanOrEqual) 안이면 확정, 밖이면 제외.
+- 명시 범위 우선: 자산 제품에 대한 벤더 CNA(또는 CPE)의 명시 범위가 범위 없는 NVD CPE(예: `windows_11_23h2:-`)보다 앞선다.
+  예: CVE-2023-36025는 CPE만 보면 모든 23H2지만 Microsoft CNA가 `< 10.0.22631.2715`라 제외.
+- 이름만 일치 제외: NVD 분석 완료(Analyzed·Modified) 레코드의 CPE나 벤더 CNA 영향 제품에 같은 벤더 제품 목록이 있는데
+  자산 이름(별칭 포함)이 하나도 없으면 KEV 이름이 같아도 제외한다. 자료가 없으면(분석 대기, configurations·affected
+  없음) 확인 필요로 둔다. CNA 제품 이름에 자산 표시 버전(예: "11 Version 23H2")이 들어 있으면 제외하지 않는다.
+- 지원 종료 예외: `eol_date`가 있는 자산은, CVE 공개일이 지원 종료일 이후이고 같은 제품 계열의 다른 버전
+  (예: `windows_11_24h2`)이 영향받으면 제외하지 않고 확인 필요로 둔다. 근거: "지원 종료 후 공개 — 벤더 목록에 이 버전이
+  빠졌을 수 있음".
+- 표기 정규화(2단계): OpenSSH portable `9.3p1` → 9.3.post1, CNA 문자열 `< X`·`>= A, < B`·`before X`·`X and earlier`·
+  `A to B`·쉼표 목록·제품 이름 앞붙임("Apache HTTP Server 2.4 2.4.49"), 연도형 버전과 두 자리 버전 맞춤
+  (Adobe `2023.008.20470` = `23.008.20470`). `unspecified`·`next of …`·`*`처럼 읽을 수 없는 값은 확인 필요로 둔다.
+  하한만 적은 누적 표기(Atlassian `>= 1.0.0` 영향, `>= 8.5.3` 영향 없음 …)는 분기를 알 수 없어 비교하지 않는다(확인 필요).
+- 제외: 알리지 않고 기록(state.json)에서 지운다. dashboard.json `excluded`에 사유(`range` 버전 범위 밖, `cpe_fields`
+  CPE 버전·업데이트 다름, `explicit_range` 명시 범위 우선, `not_listed` 벤더 목록에 없음)와 근거를 남기고, 화면 취약점
+  메뉴의 "제외된 매칭"에 따로 보인다. 확인 필요·전체 매칭 집계에는 넣지 않는다.
+- 다시 평가: 이번 실행 매칭에 없는 확인 필요 기록(NVD 수정분에만 있던 CVE 등)은 CVE ID로 NVD 레코드를 찾아(nvd_cache,
+  없으면 조회. 위의 실행당 20건 한도를 함께 쓴다) 같은 규칙으로 다시 판정한다.
+- 규칙 버전: state.json `match_rules`(지금 2, `matcher.MATCH_RULES_VERSION`). 기록의 버전과 다르면 그 첫 실행의
+  확인 필요 → 확정 전환과 제외는 건별로 알리지 않고 요약 메시지 1건("매칭 규칙 v1 → v2 적용")으로 알린다(기준선처럼).
+  새 (CVE, 자산)은 평소대로 알리고, 다음 실행부터는 평소 규칙을 쓴다. 요약 전송에 실패하면 기록을 쓰지 않는다.
+
+### 알림
+
 - 알림 대상(config.yaml notify.rules): 긴급·높음은 확정과 확인 필요, 보통은 확정만. 평가 전은 보류, 낮음은 알리지 않음.
 - 같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다.
 - 첫 실행(기록 없음)은 알리지 않고 현재 매칭 전체를 기준선으로 기록한 뒤 "기준선 N건 기록" 요약 한 건만 보낸다.
@@ -96,8 +131,10 @@ LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, �
 - 데이터: 진입점이 기록을 저장할 때 bot-state에 `dashboard.json`(기록된 (CVE, 자산) 전체와 이번 실행 매칭)을,
   실행마다 `runs.json`(최근 200회, 예약 시각 대비 지연 포함)을 쓴다. dry-run은 쓰지 않는다.
   이번 실행에서 매칭되지 않은 기록(NVD 수정분에만 있던 CVE 등)은 직전 내용을 이어 쓰고 "이전 기록"으로 표시한다.
-  - 형식(dashboard.json version 2, runs.json version 3):
-    - 자산 `group`(endpoint/server/network, assets.yaml).
+  - 형식(dashboard.json version 3, runs.json version 3):
+    - 자산 `group`(endpoint/server/network, assets.yaml)과 비교용 값(`match_version`, `cpe_version`, `cpe_update`,
+      `edition`, `eol_date`).
+    - dashboard.json `excluded[]`(제외된 (CVE, 자산): `reason`, `evidence`, `title`, `in_kev`)와 `match_rules`.
     - dashboard.json `feeds`(KEV 건수, NVD 조회 구간과 건수, 재조회 저장 건수).
     - runs.json `runs[]`: 실행별 매칭 수(`matches`, `confirmed`)와 실행이 끝났을 때의 누적 기록 수(`records`,
       `records_confirmed`). 화면의 "전체 매칭" 추이선과 매칭 추이 차트는 누적 기록 수를 쓰고, 실행별 매칭 수는 실행 기록 표에만 쓴다.

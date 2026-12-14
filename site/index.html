@@ -186,6 +186,15 @@
       <div class="card">
         <div class="table-wrap"><table class="tbl vulns" id="vuln-table"></table></div>
       </div>
+      <div class="card">
+        <header class="card-head">
+          <h2 data-icon="list">제외된 매칭</h2>
+          <p class="card-sub" id="excluded-count"></p>
+        </header>
+        <p class="note">이름은 맞지만 매칭 규칙에 따라 해당하지 않는 (CVE, 자산)이다. 알리지 않고 확인 필요·전체 매칭 집계에도 넣지 않는다. 위 자산 필터와 검색어를 함께 적용한다.</p>
+        <div class="seg excluded-reasons" id="excluded-reasons" role="group" aria-label="제외 사유"></div>
+        <div class="table-wrap"><table class="tbl excluded" id="excluded-table"></table></div>
+      </div>
     </section>
 
     <section class="view" id="view-assets" aria-label="자산" hidden>

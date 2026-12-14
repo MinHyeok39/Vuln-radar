@@ -192,11 +192,15 @@ def test_invalid_asset_versions_require_review(assets):
         ],
     )
     results = match([record], assets)
-    assert [(result.asset_id, result.status) for result in results] == [
-        (asset.id, MATCH_REVIEW) for asset in assets[1:]
+    # "2019 CU13", "11 23H2"는 비교용 값(match_version)이 없으면 비교할 수 없다. OpenSSH "9.3p1"은 9.3.post1로 읽는다.
+    unreadable = [asset for asset in assets[1:] if asset.id != "ssh"]
+    assert [(r.asset_id, r.status) for r in results if r.asset_id != "ssh"] == [
+        (asset.id, MATCH_REVIEW) for asset in unreadable
     ]
-    for result, asset in zip(results, assets[1:], strict=True):
+    for result, asset in zip([r for r in results if r.asset_id != "ssh"], unreadable, strict=True):
         assert asset.version in result.evidence
+    ssh, = [r for r in results if r.asset_id == "ssh"]
+    assert ssh.status == MATCH_CONFIRMED and "defaultStatus=affected" in ssh.evidence
 
 
 def test_name_only_and_version_candidate_precedence(assets):

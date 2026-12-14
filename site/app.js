@@ -46,6 +46,7 @@
     stage2: null,
     period: 7,
     filters: { priority: "", asset: "", status: "", hideReview: false, search: "", sort: "priority" },
+    excludedReason: "",
     expanded: new Set(),
   };
 
@@ -1245,6 +1246,7 @@
     if (!state.board) {
       $("f-count").textContent = NONE;
       table.replaceChildren(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty()))));
+      renderExcluded();
       return;
     }
     const list = filteredItems();
@@ -1293,6 +1295,7 @@
       tbody.append(el("tr", {}, cell));
     }
     table.append(tbody);
+    renderExcluded();
   }
 
   function openVulns(filters) {
@@ -1340,11 +1343,72 @@
         el("td", { label: "자산", cls: "nowrap" }, button({ cls: "link-btn", text: id || "–", title: `${id} 취약점 보기` }, () => openVulns({ asset: id }))),
         el("td", { label: "그룹", text: GROUP_LABEL[asset.group] || (asset.group ? str(asset.group) : NONE), cls: asset.group ? "nowrap" : "nowrap muted" }),
         el("td", { label: "제품", text: [asset.vendor, asset.product].map(str).filter(Boolean).join(" ") || "–" }),
-        el("td", { label: "버전", cls: "nowrap", text: str(asset.version) || "–" }),
+        el("td", { label: "버전", cls: "nowrap" }, el("span", { text: str(asset.version) || "–" }),
+          asset.match_version ? el("span", { cls: "muted", text: ` · 비교 ${str(asset.match_version)}` }) : null),
         el("td", { label: "지원 종료" }, asset.eol === true ? badge("지원 종료", "b-eol") : el("span", { cls: "muted", text: asset.eol === false ? "아니오" : "–" })),
         el("td", { label: "용도", cls: "purpose", text: str(asset.purpose) || "–" }),
         ...PRIORITIES.map((p) => el("td", { cls: "num" + (stat.by[p] ? "" : " muted"), label: PRIORITY_LABEL[p], text: stat.by[p] ? fmt(stat.by[p]) : "·" })),
         el("td", { cls: "num strong", label: "합계", text: fmt(stat.total) })));
+    }
+    table.append(tbody);
+  }
+
+  // ------------------------------------------------------------------ 제외된 매칭
+
+  // dashboard.json excluded[].reason(models.EXCLUDE_*)
+  const EXCLUDE_LABEL = {
+    range: "버전 범위 밖",
+    cpe_fields: "CPE 버전·업데이트 다름",
+    explicit_range: "명시 범위 우선",
+    not_listed: "벤더 목록에 없음",
+  };
+  const EXCLUDED_LIMIT = 300;
+
+  function renderExcluded() {
+    const table = $("excluded-table");
+    const reasons = $("excluded-reasons");
+    if (!state.board) {
+      $("excluded-count").textContent = NONE;
+      reasons.replaceChildren();
+      table.replaceChildren(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty()))));
+      return;
+    }
+    const all = objects(state.board.excluded);
+    const f = state.filters;
+    const query = f.search.trim().toLowerCase();
+    const base = all.filter((e) => (!f.asset || str(e.asset_id) === f.asset) &&
+      (!query || str(e.cve_id).toLowerCase().includes(query) || str(e.title).toLowerCase().includes(query)));
+    const counts = {};
+    for (const e of base) counts[e.reason] = (counts[e.reason] || 0) + 1;
+    if (state.excludedReason && !counts[state.excludedReason]) state.excludedReason = ""; // 필터를 바꿔 사유가 없어지면 전체로
+    const choice = (reason, text) => {
+      const node = button({ text }, () => {
+        state.excludedReason = reason;
+        renderExcluded();
+      });
+      node.setAttribute("aria-pressed", String(state.excludedReason === reason));
+      return node;
+    };
+    reasons.replaceChildren(choice("", `전체 ${fmt(base.length)}`),
+      ...Object.keys(EXCLUDE_LABEL).filter((reason) => counts[reason]).map((reason) => choice(reason, `${EXCLUDE_LABEL[reason]} ${fmt(counts[reason])}`)));
+    const list = base.filter((e) => !state.excludedReason || e.reason === state.excludedReason)
+      .sort((a, b) => str(b.cve_id).localeCompare(str(a.cve_id), "en", { numeric: true }) || str(a.asset_id).localeCompare(str(b.asset_id)));
+    $("excluded-count").textContent = `${fmt(list.length)}건 표시 / 전체 ${fmt(all.length)}건` +
+      (list.length > EXCLUDED_LIMIT ? ` · 앞 ${EXCLUDED_LIMIT}건만` : "");
+    table.replaceChildren();
+    if (!list.length) {
+      table.append(el("tbody", {}, el("tr", {}, el("td", { cls: "empty-cell" }, empty("제외 없음")))));
+      return;
+    }
+    headerRow(table, ["CVE", "자산", "사유", "KEV", "근거"]);
+    const tbody = el("tbody");
+    for (const e of list.slice(0, EXCLUDED_LIMIT)) {
+      tbody.append(el("tr", {},
+        el("td", { cls: "nowrap cve", label: "CVE" }, cveNode(e.cve_id)),
+        el("td", { cls: "nowrap", label: "자산", text: str(e.asset_id) || "–" }),
+        el("td", { cls: "nowrap", label: "사유" }, badge(EXCLUDE_LABEL[e.reason] || str(e.reason) || "–", "b-muted")),
+        el("td", { cls: "nowrap", label: "KEV" }, e.in_kev === true ? badge("KEV", "b-kev") : el("span", { cls: "muted", text: "–" })),
+        el("td", { cls: "evidence", label: "근거", text: str(e.evidence) || "–" })));
     }
     table.append(tbody);
   }
@@ -1364,7 +1428,9 @@
     notes.replaceChildren(
       el("li", { text: `평가 전(EPSS·CVSS 모두 없음)은 게시 ${isNum(days) ? days : "?"}일 이내면 보류하고, 지나면 낮음으로 처리한다.` }),
       el("li", { text: "같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다." }),
-      el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시한다." }));
+      el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시한다." }),
+      el("li", { text: "이름만 일치 제외: NVD 분석(Analyzed·Modified) CPE나 벤더 CNA 영향 제품에 같은 벤더 제품 목록이 있는데 자산 이름(별칭 포함)이 하나도 없으면 KEV 이름이 같아도 제외한다. 자료가 없으면(분석 대기, 제품 목록 없음) 확인 필요로 둔다." }),
+      el("li", { text: "지원 종료 예외: 자산 지원 종료일 이후 공개된 CVE이고 같은 제품 계열의 다른 버전이 영향받으면 제외하지 않고 확인 필요로 둔다(지원 종료 후 공개 — 벤더 목록에 이 버전이 빠졌을 수 있음)." }));
   }
 
   // ------------------------------------------------------------------ LLM 보안(2단계 결과)

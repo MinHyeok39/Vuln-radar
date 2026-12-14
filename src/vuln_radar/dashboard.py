@@ -18,6 +18,11 @@ runs.json 형식 version 3(dashboard.json은 2 그대로):
 - history: 실행 목록의 출처({"source": "actions_api"|"bot_state", "rebuilt_at"}). backfill.py가 쓴다.
 - schedule_summary.pending·pending_slots·grace_hours(필드 추가): 예약 실행이 없는 예정 시각 중 아직 유예 시간
   (config.yaml schedule.missed_grace_hours, 기본 6시간) 안인 것은 "대기", 지난 것만 "누락"(missed)으로 센다.
+dashboard.json 형식 version 3(2에서 필드만 추가):
+- excluded: 이번 실행에서 이름은 맞았지만 규칙에 따라 제외한 (CVE, 자산)과 사유(reason: models.EXCLUDE_*)·근거.
+  items(확정·확인 필요)와 겹치지 않고, 확인 필요·전체 매칭 집계에 들어가지 않는다.
+- match_rules: 이번 실행의 매칭 규칙 버전. assets[]에 비교용 값(match_version, cpe_version, cpe_update, edition,
+  eol_date)을 더했다.
 """
 
 from __future__ import annotations
@@ -33,13 +38,13 @@ from typing import Any
 
 import yaml
 
-from .models import Asset, MatchResult, PriorityResult
+from .models import Asset, Exclusion, MatchResult, PriorityResult
 from .state import AlertState
 
 DASHBOARD_FILE = "dashboard.json"
 RUNS_FILE = "runs.json"
 RUNS_LIMIT = 200
-DASHBOARD_VERSION = 2
+DASHBOARD_VERSION = 3
 RUNS_VERSION = 3
 SLOTS_DAYS = 30
 SLOTS_LIMIT = 240
@@ -391,10 +396,13 @@ def append_run(path: Path, record: RunRecord, *, now: datetime,
 def _asset_dict(asset: Asset | None, asset_id: str) -> dict[str, Any]:
     if asset is None:  # assets.yaml에서 빠진 자산의 기록
         return {"id": asset_id, "vendor": None, "product": None, "version": None, "eol": False, "purpose": None,
-                "group": None}
+                "group": None, "match_version": None, "cpe_version": None, "cpe_update": None, "edition": None,
+                "eol_date": None}
     return {
         "id": asset.id, "vendor": asset.vendor, "product": asset.product, "version": asset.version,
         "eol": asset.eol, "purpose": getattr(asset, "purpose", None), "group": asset.group,
+        "match_version": asset.match_version, "cpe_version": asset.cpe_version, "cpe_update": asset.cpe_update,
+        "edition": asset.edition, "eol_date": asset.eol_date.isoformat() if asset.eol_date else None,
     }
 
 
@@ -410,6 +418,9 @@ class DashboardInput:
     previous_items: list[dict[str, Any]] = field(default_factory=list)
     # 이번 실행 수집: kev_count, nvd_from, nvd_to, nvd_count, cache_count(NVD 재조회 저장 건수)
     feeds: Mapping[str, Any] | None = None
+    excluded: list[Exclusion] = field(default_factory=list)
+    kev_cves: frozenset[str] = frozenset()  # 제외 항목의 KEV 포함 표시용
+    match_rules: int | None = None
 
 
 def build_dashboard(data: DashboardInput) -> dict[str, Any]:
@@ -472,7 +483,17 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         "rules": {priority: sorted(statuses) for priority, statuses in data.rules.items()},
         "unscored_max_age_days": data.unscored_max_age_days,
         "feeds": _feeds(data.feeds),
+        "match_rules": data.match_rules,
         "items": [items[key] for key in sorted(items)],
+        "excluded": [
+            {
+                "cve_id": exclusion.cve_id, "asset_id": exclusion.asset_id, "reason": exclusion.reason,
+                "evidence": exclusion.evidence, "title": data.titles.get(exclusion.cve_id),
+                "in_kev": exclusion.cve_id in data.kev_cves,
+            }
+            for exclusion in sorted(data.excluded, key=lambda e: (e.cve_id, e.asset_id))
+            if (exclusion.cve_id, exclusion.asset_id) not in items
+        ],
     }
 
 

@@ -67,6 +67,7 @@ def _cpe_match(match: dict[str, Any]) -> CpeMatch:
         None if value in ("*", "-") else _CPE_ESCAPE.sub(r"\1", value)
         for value in components[3:6]
     )
+    update = None if components[6] == "*" else _CPE_ESCAPE.sub(r"\1", components[6])
     return CpeMatch(
         criteria=criteria,
         vendor=vendor,
@@ -78,6 +79,7 @@ def _cpe_match(match: dict[str, Any]) -> CpeMatch:
         version_end_excluding=match.get("versionEndExcluding"),
         vulnerable=vulnerable,
         match_criteria_id=match.get("matchCriteriaId"),
+        update=update,
     )
 
 

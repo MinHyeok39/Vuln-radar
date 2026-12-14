@@ -1805,6 +1805,17 @@ button.heat-cell:hover {
   gap: 4px;
 }
 
+.excluded-reasons {
+  flex-wrap: wrap;
+  margin: 10px 0 12px;
+}
+
+.excluded .evidence {
+  color: var(--tx2);
+  font-size: 12px;
+  min-width: 320px;
+}
+
 .rules td:not(:first-child),
 .rules th:not(:first-child) {
   text-align: center;

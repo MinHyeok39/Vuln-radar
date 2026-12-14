@@ -15,7 +15,7 @@ NOW = datetime(2026, 12, 11, 6, tzinfo=UTC)
 WEBHOOK = "https://example.invalid/services/T000/B000/SECRETTOKEN"  # 가짜 주소(.invalid는 실제로 연결되지 않음)
 
 CHROME = "CVE-2026-0001"   # NVD 수정분, CPE 범위 안 → 확정, CVSS 9.6 → 높음
-EXCHANGE = "CVE-2026-0002"  # NVD 수정분, 자산 버전 비교 불가 → 확인 필요, CVSS 7.5 → 보통(확인 필요는 알림 안 함)
+EXCHANGE = "CVE-2026-0002"  # NVD 수정분, 버전 경계 비교 불가 → 확인 필요, CVSS 7.5 → 보통(확인 필요는 알림 안 함)
 FORTI = "CVE-2026-0003"    # KEV만(이름 일치) → NVD 재조회 → CPE 범위 안 → 확정, KEV → 긴급
 WINDOWS = "CVE-2026-0004"  # KEV만, 재조회에 없음 → 확인 필요, KEV → 긴급, os-01은 지원 종료
 
@@ -33,7 +33,7 @@ def _exchange():
     return VulnRecord(
         EXCHANGE, "nvd", published=NOW - timedelta(days=1), cvss_score=7.5,
         cpe_matches=[CpeMatch("cpe:2.3:a:microsoft:exchange_server:*:*:*:*:*:*:*:*", "microsoft",
-                              "exchange_server", version_end_excluding="15.2.1258.32")],
+                              "exchange_server", version_end_excluding="15.2.1258.x")],
     )
 
 
