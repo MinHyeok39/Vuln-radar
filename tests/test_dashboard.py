@@ -244,3 +244,79 @@ def test_site_assets_are_local_and_sample_data_has_no_secrets():
         text = path.read_text(encoding="utf-8")
         json.loads(text)
         assert not re.search(r"hooks\.slack\.com|AIza[0-9A-Za-z_-]{20,}|xox[abprs]-|ghp_[0-9A-Za-z]{20,}", text), path.name
+
+
+# ---------------------------------------------------------------- 사이드바·메뉴·아이콘
+
+MENU = ["대시보드", "취약점", "자산", "알림 규칙", "LLM 보안"]
+
+
+def _nav_buttons(html):
+    return re.findall(r'<button type="button" class="nav-item" id="nav-(\w+)" data-route="\1" data-icon="(\w+)" '
+                      r'aria-label="([^"]+)"><span class="nav-label">([^<]+)</span></button>', html)
+
+
+def test_menu_names_use_dashboard_instead_of_overview():
+    html = _site_text(".html")["index.html"]
+    js = _site_text(".js")["app.js"]
+    buttons = _nav_buttons(html)
+    assert [label for _, _, label, _ in buttons] == MENU
+    assert all(label == text for _, _, label, text in buttons)  # 아이콘만 보일 때 읽을 이름 = 펼쳤을 때 글자
+    assert '<h1 id="view-title">대시보드</h1>' in html
+    routes = re.search(r"const ROUTES = \{([^}]+)\}", js).group(1)
+    assert re.findall(r'(\w+): "([^"]+)"', routes) == [(route, name) for (route, _, _, _), name in zip(buttons, MENU)]
+    readme = (SITE.parent / "README.md").read_text(encoding="utf-8")
+    assert "메뉴는 대시보드 / 취약점 / 자산 / 알림 규칙 /" in readme
+    for name, text in {**_site_text(".html"), **_site_text(".js")}.items():
+        assert "개요" not in text, name
+
+
+def test_icons_are_local_svg_paths_and_decorative():
+    html = _site_text(".html")["index.html"]
+    js = _site_text(".js")["app.js"]
+    defined = set(re.findall(r"^    (\w+): \[", re.search(r"const ICONS = \{(.+?)\n  \};", js, re.S).group(1), re.M))
+    used = set(re.findall(r'data-icon="(\w+)"', html)) | set(re.findall(r'icon\("(\w+)"', js))
+    used |= set(re.findall(r'"(\w+)"', re.search(r"const KPI_ICON = \{([^}]+)\}", js).group(1))) - {"전체", "긴급"}
+    assert used <= defined, used - defined
+    body = re.search(r"function icon\(name, cls\) \{(.+?)\n  \}", js, re.S).group(1)
+    for expected in ('"stroke-width": 1.8', 'stroke: "currentColor"', '"aria-hidden": "true"', 'fill: "none"'):
+        assert expected in body
+    assert ".svg" not in js and ".svg" not in html and "<use" not in html  # 아이콘 파일·스프라이트를 읽지 않는다
+    css = _site_text(".css")["style.css"]
+    assert re.search(r"\.ico-nav \{\s+width: 20px;\s+height: 20px;", css)
+    assert re.search(r"\.ico-danger \{\s+color: var\(--urgent\);", css)
+
+
+def test_every_card_title_has_an_icon():
+    html = _site_text(".html")["index.html"]
+    titles = re.findall(r'<header class="card-head">\s*<h2([^>]*)>([^<]+)</h2>', html)
+    assert len(titles) == 10  # 대시보드 8개 + 자산·알림 규칙 화면 1개씩
+    assert all('data-icon="' in attrs for attrs, _ in titles), titles
+    js = _site_text(".js")["app.js"]
+    assert 'el("h2", {}, icon("llm", "ico-head"), "LLM 보안 테스트")' in js
+    assert 'icon(KPI_ICON[label], "ico-head" + (urgent ? " ico-danger" : ""))' in js
+    kpis = set(re.findall(r'kpiCard\("([^"]+)"', js))
+    assert kpis == {"전체 매칭", "긴급", "확인 필요", "슬랙 알림"}
+    assert all(f'"{label}"' in re.search(r"const KPI_ICON = \{([^}]+)\}", js).group(1) for label in kpis)
+
+
+def test_sidebar_collapses_with_accessible_controls():
+    html = _site_text(".html")["index.html"]
+    js = _site_text(".js")["app.js"]
+    css = _site_text(".css")["style.css"]
+    assert '<aside class="side" id="side" aria-label="사이드바">' in html
+    toggle = re.search(r'<button type="button" class="side-toggle icon-btn" id="side-toggle"[^>]+>', html).group(0)
+    for attr in ('aria-label="사이드바 펼치기"', 'aria-expanded="false"', 'aria-controls="side"', 'data-icon="menu"'):
+        assert attr in toggle
+    assert 'id="side-search-btn" data-icon="search" aria-label="빠른 검색"' in html
+    # 상태는 메뉴 버튼의 aria-expanded로 알리고, 포커스·Esc·마우스·터치 규칙을 모두 둔다
+    for snippet in ('toggle.setAttribute("aria-expanded", String(open))', 'side.matches(":focus-within")',
+                    'event.key === "Escape"', '"mouseenter"', '"mouseleave"', "CLOSE_DELAY_MS = 200",
+                    '"(hover: none), (max-width: 767.98px)"'):
+        assert snippet in js, snippet
+    assert "--rail: 72px;" in css and "--side-open: 260px;" in css
+    assert "transition: width 0.2s ease" in css
+    assert re.search(r"@media \(prefers-reduced-motion: reduce\) \{\s+\.side \{\s+transition: none;", css)
+    # 펼친 사이드바는 고정 위치로 겹쳐 그리고, 본문은 막대 폭만큼만 비운다
+    assert re.search(r"\.app \{\s+min-height: 100vh;\s+padding-left: var\(--rail\);", css)
+    assert re.search(r"\.side \{\s+position: fixed;", css)

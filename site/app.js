@@ -19,7 +19,7 @@
   const TRIGGER_LABEL = { schedule: "예약", manual: "수동", local: "로컬", unknown: "알 수 없음" };
   const GROUPS = ["endpoint", "server", "network"];
   const GROUP_LABEL = { endpoint: "엔드포인트", server: "서버", network: "네트워크" };
-  const ROUTES = { overview: "개요", vulns: "취약점", assets: "자산", rules: "알림 규칙", llm: "LLM 보안" };
+  const ROUTES = { overview: "대시보드", vulns: "취약점", assets: "자산", rules: "알림 규칙", llm: "LLM 보안" };
   const SORTS = {
     priority: "우선순위순",
     epss: "EPSS 높은 순",
@@ -86,6 +86,53 @@
       if (value !== null && value !== undefined) node.setAttribute(key, String(value));
     }
     return append(node, children);
+  }
+
+  // 선 아이콘(24×24, 선 굵기 1.8, currentColor). 모양은 path 데이터로만 두고 createElementNS로 만든다.
+  // 원은 "M cx-r cy a r r 0 1 0 2r 0 a r r 0 1 0 -2r 0" 형태의 path로 적는다.
+  const ICONS = {
+    menu: ["M4 7h16", "M4 12h16", "M4 17h16"],
+    search: ["M4.5 11a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0", "M20 20l-4.2-4.2"],
+    dashboard: ["M4 5.5A1.5 1.5 0 0 1 5.5 4h3A1.5 1.5 0 0 1 10 5.5v5A1.5 1.5 0 0 1 8.5 12h-3A1.5 1.5 0 0 1 4 10.5z",
+      "M14 5.5A1.5 1.5 0 0 1 15.5 4h3A1.5 1.5 0 0 1 20 5.5v1A1.5 1.5 0 0 1 18.5 8h-3A1.5 1.5 0 0 1 14 6.5z",
+      "M14 13.5a1.5 1.5 0 0 1 1.5-1.5h3a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5z",
+      "M4 17.5A1.5 1.5 0 0 1 5.5 16h3a1.5 1.5 0 0 1 1.5 1.5v1A1.5 1.5 0 0 1 8.5 20h-3A1.5 1.5 0 0 1 4 18.5z"],
+    vulns: ["M12 3l7 3v5.5c0 4.2-2.9 7.9-7 9.5c-4.1-1.6-7-5.3-7-9.5V6z", "M12 8.5v4", "M12 15.8v.01"],
+    assets: ["M5 4h14a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z",
+      "M5 14h14a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z", "M8 7h.01", "M8 17h.01"],
+    rules: ["M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z", "M10 20.5a2 2 0 0 0 4 0"],
+    llm: ["M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z", "M10 10h4v4h-4z",
+      "M10 3.5V7", "M14 3.5V7", "M10 17v3.5", "M14 17v3.5", "M3.5 10H7", "M3.5 14H7", "M17 10h3.5", "M17 14h3.5"],
+    layers: ["M12 4l8.5 4.5L12 13L3.5 8.5z", "M3.5 12.5L12 17l8.5-4.5", "M3.5 16.5L12 21l8.5-4.5"],
+    alert: ["M10.3 4.6L2.9 17.5A2 2 0 0 0 4.6 20.5h14.8a2 2 0 0 0 1.7-3L13.7 4.6a2 2 0 0 0-3.4 0z", "M12 9.5v4", "M12 16.8v.01"],
+    help: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.3-1.2 1-1.2 1.8v.5", "M12 17v.01"],
+    send: ["M20.5 3.5L10 14", "M20.5 3.5L14 20.5l-4-6.5l-6.5-4z"],
+    gauge: ["M4 17a8 8 0 1 1 16 0", "M12 17l3.5-5", "M7 17h.01", "M17 17h.01"],
+    bars: ["M4 6h9", "M4 12h16", "M4 18h12"],
+    watch: ["M2.5 12s3.5-6.5 9.5-6.5s9.5 6.5 9.5 6.5s-3.5 6.5-9.5 6.5s-9.5-6.5-9.5-6.5z", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"],
+    trend: ["M3.5 17l5.5-5.5l4 4l7.5-7.5", "M15 8h5.5v5.5"],
+    grid: ["M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z", "M4 9.5h16", "M4 14.5h16", "M9.5 4v16", "M14.5 4v16"],
+    clock: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7v5l3.2 2"],
+    feed: ["M4.5 4.5a15 15 0 0 1 15 15", "M4.5 11a8.5 8.5 0 0 1 8.5 8.5", "M5.5 19.5h.01"],
+    list: ["M9 6.5h11", "M9 12h11", "M9 17.5h11", "M4.5 6.5h.01", "M4.5 12h.01", "M4.5 17.5h.01"],
+  };
+
+  // 장식용 아이콘. 글자 옆에만 쓰므로 aria-hidden으로 읽지 않게 한다.
+  function icon(name, cls) {
+    const root = svg("svg", { class: "ico" + (cls ? " " + cls : ""), viewBox: "0 0 24 24", fill: "none",
+      stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round",
+      "aria-hidden": "true", focusable: "false" });
+    for (const d of ICONS[name] || []) root.append(svg("path", { d }));
+    return root;
+  }
+
+  // index.html의 data-icon 자리(메뉴 버튼, 상자 제목)에 아이콘을 한 번 넣는다.
+  function decorateIcons() {
+    for (const node of document.querySelectorAll("[data-icon]")) {
+      if (node.querySelector(":scope > svg.ico")) continue;
+      const isNav = node.classList.contains("nav-item") || node.classList.contains("icon-btn");
+      node.prepend(icon(node.getAttribute("data-icon"), isNav ? "ico-nav" : "ico-head"));
+    }
   }
 
   function svgTitle(text) {
@@ -397,7 +444,7 @@
     if (last) {
       const ok = last.result === "success";
       rows.push(el("div", { cls: "bot-state" },
-        el("span", { cls: "dot " + (ok ? "dot-ok" : "dot-fail") }),
+        el("span", { cls: "dot " + (ok ? "dot-ok" : "dot-fail"), title: ok ? "마지막 실행 성공" : "마지막 실행 실패" }),
         el("span", { cls: "bot-result", text: ok ? "마지막 실행 성공" : "마지막 실행 실패" })));
       rows.push(kv("시각", `${kstShort(last.started_at)} (${TRIGGER_LABEL[last.trigger] || str(last.trigger) || "–"})`));
       if (!ok && last.error) rows.push(kv("오류", str(last.error), "kv-warn"));
@@ -408,11 +455,14 @@
     box.replaceChildren(...rows);
   }
 
-  // ------------------------------------------------------------------ 개요: 핵심 수치
+  // ------------------------------------------------------------------ 대시보드: 핵심 수치
+
+  const KPI_ICON = { "전체 매칭": "layers", "긴급": "alert", "확인 필요": "help", "슬랙 알림": "send" };
 
   function kpiCard(label, value, note, graph, cls) {
+    const urgent = cls === "kpi-urgent";
     return el("article", { cls: "card kpi" + (cls ? " " + cls : "") },
-      el("p", { cls: "kpi-label", text: label }),
+      el("p", { cls: "kpi-label" }, icon(KPI_ICON[label], "ico-head" + (urgent ? " ico-danger" : "")), label),
       el("p", { cls: "kpi-value", text: value }),
       el("p", { cls: "kpi-note", text: note }),
       el("div", { cls: "kpi-graph" }, graph));
@@ -537,7 +587,7 @@
         notified.length ? `마지막 ${kst(notified[0].notified_at)}` : "보낸 알림 없음", dailyAlertBars()));
   }
 
-  // ------------------------------------------------------------------ 개요: 위험 현황·자산별 매칭·자산 타일
+  // ------------------------------------------------------------------ 대시보드: 위험 현황·자산별 매칭·자산 타일
 
   function gauge(fraction, label) {
     const value = Math.max(0, Math.min(1, isNum(fraction) ? fraction : 0));
@@ -641,7 +691,7 @@
     }));
   }
 
-  // ------------------------------------------------------------------ 개요: 매칭 추이(선 그래프)
+  // ------------------------------------------------------------------ 대시보드: 매칭 추이(선 그래프)
 
   function niceMax(value) {
     if (value <= 0) return 1;
@@ -791,7 +841,7 @@
     box.replaceChildren(root);
   }
 
-  // ------------------------------------------------------------------ 개요: 히트맵
+  // ------------------------------------------------------------------ 대시보드: 히트맵
 
   function heatLevel(value, max) {
     const ratio = Math.sqrt(value / (max || 1)); // 한 자산에 몰린 칸이 나머지를 모두 옅게 만들지 않도록 제곱근으로 나눈다
@@ -830,7 +880,7 @@
         el("span", { cls: "muted", text: "많음" })));
   }
 
-  // ------------------------------------------------------------------ 개요: 예약 실행 타임라인
+  // ------------------------------------------------------------------ 대시보드: 예약 실행 타임라인
 
   function renderTimeline() {
     const box = $("timeline-body");
@@ -951,7 +1001,7 @@
     box.replaceChildren(root);
   }
 
-  // ------------------------------------------------------------------ 개요: 피드 수집·알림 규칙·최근 실행
+  // ------------------------------------------------------------------ 대시보드: 피드 수집·알림 규칙·최근 실행
 
   function renderFeeds() {
     const box = $("feeds-body");
@@ -1286,7 +1336,7 @@
       el("p", { cls: "llm-slot-note", text: note }));
     box.replaceChildren(el("article", { cls: "card llm" },
       el("header", { cls: "card-head" },
-        el("h2", { text: "LLM 보안 테스트" }),
+        el("h2", {}, icon("llm", "ico-head"), "LLM 보안 테스트"),
         badge(ready ? "데이터 형식 연결 전" : "2단계 진행 중", "b-stage")),
       el("p", { cls: "note", text: "프롬프트 공격 시나리오에 대한 방어 전·후 공격 성공률을 이 자리에 보여 줄 예정이다. 아직 결과 데이터가 없어 숫자와 그래프를 그리지 않는다." }),
       el("div", { cls: "llm-grid" },
@@ -1364,6 +1414,112 @@
     });
   }
 
+  // ------------------------------------------------------------------ 사이드바 접기·펼치기
+  // 마우스를 올릴 수 있는 넓은 화면: 마우스를 올리거나 Tab 포커스가 들어오면(:focus-within) 펼치고,
+  // 벗어나면 0.2초 뒤 접는다. 터치 기기(hover: none)와 768px 미만: 왼쪽 위 메뉴 버튼으로만 열고 닫는다.
+  // 어느 쪽이든 Esc로 접고, 메뉴 버튼의 aria-expanded로 상태를 알린다.
+
+  const CLOSE_DELAY_MS = 200;
+  const MANUAL_MEDIA = window.matchMedia("(hover: none), (max-width: 767.98px)");
+
+  function setupSidebar() {
+    const side = $("side");
+    const toggle = $("side-toggle");
+    const backdrop = $("side-backdrop");
+    const searchInput = $("q-side");
+    const searchButton = $("side-search-btn");
+    let open = false;
+    let dismissed = false; // Esc·메뉴 버튼으로 접은 뒤에는 포커스가 사이드바 안을 돌아도 다시 펼치지 않는다
+    let closeTimer = 0;
+    let openedManual = false; // 펼칠 때의 여닫는 방식(터치·좁은 화면이면 true)
+
+    const manual = () => MANUAL_MEDIA.matches;
+
+    function setOpen(next) {
+      window.clearTimeout(closeTimer);
+      closeTimer = 0;
+      if (next === open) return;
+      open = next;
+      if (open) openedManual = manual();
+      side.classList.toggle("is-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? "사이드바 접기" : "사이드바 펼치기");
+      backdrop.hidden = !(open && manual());
+      // 접히면 보이지 않는 칸(검색창·최근 알림 링크)에 포커스가 남지 않게 메뉴 버튼으로 옮긴다
+      if (!open && side.contains(document.activeElement) && document.activeElement.offsetParent === null) toggle.focus();
+    }
+
+    function dismiss() {
+      dismissed = true;
+      setOpen(false);
+    }
+
+    toggle.addEventListener("click", () => {
+      if (open) dismiss();
+      else {
+        dismissed = false;
+        setOpen(true);
+      }
+    });
+
+    searchButton.addEventListener("click", () => {
+      dismissed = false;
+      setOpen(true);
+      searchInput.focus();
+    });
+
+    side.addEventListener("mouseenter", () => {
+      if (manual()) return;
+      dismissed = false;
+      setOpen(true);
+    });
+
+    side.addEventListener("mouseleave", () => {
+      if (manual() || !open) return;
+      // 검색창에 입력 중이면 마우스가 나가도 접지 않는다(포커스가 빠질 때 접는다)
+      if (document.activeElement === searchInput) return;
+      window.clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(() => setOpen(false), CLOSE_DELAY_MS);
+    });
+
+    side.addEventListener("focusin", (event) => {
+      if (manual() || dismissed) return;
+      if (!side.matches(":focus-within")) return;
+      setOpen(true);
+      // 검색 아이콘은 펼치면 사라지므로, 포커스가 거기로 들어왔으면 검색창으로 넘긴다
+      if (event.target === searchButton) searchInput.focus();
+    });
+
+    side.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && side.contains(event.relatedTarget)) return;
+      dismissed = false;
+      if (manual()) {
+        // 터치·좁은 화면: 바깥을 누르면 가림막이 닫는다. 키보드로 빠져나갈 때만 여기서 닫는다.
+        if (event.relatedTarget) setOpen(false);
+        return;
+      }
+      if (!side.matches(":hover")) setOpen(false);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && open) dismiss();
+    });
+
+    backdrop.addEventListener("click", () => setOpen(false));
+
+    // 터치·좁은 화면에서 메뉴를 고르면 덮고 있던 사이드바를 닫는다
+    for (const name of Object.keys(ROUTES)) {
+      $("nav-" + name).addEventListener("click", () => {
+        if (manual()) setOpen(false);
+      });
+    }
+
+    // 펼친 뒤 화면 폭·입력 장치가 바뀌어 여닫는 방식이 달라졌을 때만 접는다
+    MANUAL_MEDIA.addEventListener("change", () => {
+      if (open && manual() !== openedManual) setOpen(false);
+    });
+  }
+
   // ------------------------------------------------------------------ 시작
 
   function renderAll() {
@@ -1383,7 +1539,9 @@
   }
 
   async function start() {
+    decorateIcons();
     setupNav();
+    setupSidebar();
     setupPeriod();
     setupSearch();
     setupResize();
