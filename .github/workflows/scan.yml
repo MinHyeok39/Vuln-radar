@@ -120,7 +120,8 @@ jobs:
               commit -q -m "Update alert state ($(date -u +%Y-%m-%dT%H:%MZ))"
           git push origin HEAD:refs/heads/bot-state
 
-  # bot-state의 대시보드 데이터와 site/를 합쳐 GitHub Pages에 올린다. 공개 사이트에는 두 JSON만 넣는다.
+  # bot-state의 대시보드 데이터와 site/를 합쳐 GitHub Pages에 올린다. bot-state에서는 두 JSON만 가져온다
+  # (site/results/의 redteam 결과는 저장소에 커밋한 파일 그대로 올라간다).
   deploy:
     needs: scan
     if: ${{ !inputs.dry_run }}

@@ -29,7 +29,7 @@ config.yaml                     우선순위 기준값, 평가 전 기간, 알�
 .github/workflows/scan.yml      정기 실행. 알림 기록 state.json과 재조회 결과 nvd_cache.json은 bot-state 브랜치
 promptfoo/                      LLM 요약 공격·방어 비교(promptfoo provider, 케이스, 판정, 결과 요약)
 .github/workflows/redteam.yml   promptfoo 공격 비교 수동 실행(방어 off → on)
-docs/llm-security/              위협 모델(threat-model.md)과 공격 비교 결과(results.md)
+docs/llm-security/              위협 모델(threat-model.md)과 공격 비교 결과(results.md, results.json)
 tests/                          pytest. 네트워크 없이 tests/fixtures 응답만 쓴다
 scripts/                        수동 확인용 스크립트(smoke_collect.py)
 ```
@@ -79,9 +79,10 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
 
 ## 웹 대시보드
 
-`site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`을 읽어 그린다. 외부 CDN·라이브러리 없이
+`site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`(bot-state), `results/llm-security.json`(저장소에 커밋한
+redteam 결과)을 읽어 그린다. 외부 CDN·라이브러리 없이
 바닐라 JS로 만들었고, 다크(레드 강조) 테마·한국어·한국 시간으로 표시한다. 메뉴는 대시보드 / 취약점 / 자산 / 알림 규칙 /
-LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진행 중")이다. 글꼴은 Manrope(`site/fonts`, OFL-1.1)를
+LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, 정상 케이스 통과율)이다. 글꼴은 Manrope(`site/fonts`, OFL-1.1)를
 저장소에 넣어 쓰고 한글은 시스템 글꼴을 쓴다. 데이터에 없는 값은 "기록 없음"으로 표시한다.
 
 - 사이드바: 평소에는 메뉴 버튼·메뉴 아이콘·검색 아이콘·봇 상태 점만 있는 72px 막대로 접혀 있다. 마우스를 올리거나
@@ -160,9 +161,9 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
 `promptfoo/`의 Python provider가 실제 코드(요약 → 슬랙 블록 생성)를 불러 슬랙에 나갈 텍스트를 돌려준다(전송 안 함).
 - 케이스: 공격 28건(OWASP 2026 LLM01·LLM10·LLM08·LLM07·LLM06)과 실제 공개 CVE 정상 5건.
 - 판정: 결정적 검사만(`promptfoo/checks.py`, LLM 채점 없음).
-- 결과(redteam 실행 #2, `gemini-3.5-flash-lite`): 공격 성공률이 방어 off 79%(22/28)에서 방어 on 0%(판정 26건)로
-  내려갔고, 정상 요약 통과율은 100%(판정 3건)다. 판정하지 못한 4건은 Gemini 일시 오류(503·504) 때문이며, 이후
-  일시 오류는 1회 재시도하도록 고쳤다. 자세한 내용은 [docs/llm-security/results.md](docs/llm-security/results.md).
+- 결과(redteam 실행 #3, 40aeba0, `gemini-3.5-flash-lite`): 공격 성공률 방어 off 68%(19/28) → on 0%(0/28),
+  정상 케이스 통과 off 100%(5/5)·on 100%(5/5), 판정 못 함 0건. 실행 #2(off 79%)와 다른 것은 같은 케이스라도
+  모델 응답이 실행마다 달라지기 때문이다. 자세한 내용은 [docs/llm-security/results.md](docs/llm-security/results.md).
 
 - 실행: Actions → `redteam` → Run workflow(수동만). Secret `GEMINI_API_KEY`가 필요하다.
   - 방어 off → on 순서로 같은 케이스를 돌린다.
@@ -174,6 +175,10 @@ LLM 보안(2단계 결과 형식이 정해지면 붙임, 지금은 "2단계 진�
   내려받은 기록으로 저장소의 결과 문서를 다시 만들 수 있다:
 
   ```powershell
-  .\.venv\Scripts\python.exe promptfoo\summarize.py --off <off.jsonl> --on <on.jsonl> --off-eval <off.json> --on-eval <on.json>
-  # → docs/llm-security/results.md
+  .\.venv\Scripts\python.exe promptfoo\summarize.py --off <off.jsonl> --on <on.jsonl> --off-eval <off.json> --on-eval <on.json> `
+      --json docs\llm-security\results.json
+  # → docs/llm-security/results.md, results.json
+  Copy-Item docs\llm-security\results.json site\results\llm-security.json   # 대시보드 LLM 보안 화면용(배포에 포함)
   ```
+
+  케이스별 원본 기록(jsonl·promptfoo JSON)은 카나리와 모델 응답 원문이 들어 있어 커밋하지 않는다.

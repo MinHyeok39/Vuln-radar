@@ -229,18 +229,53 @@
 
   // ------------------------------------------------------------------ 데이터
 
-  async function loadJson(name) {
-    const response = await fetch("data/" + name, { cache: "no-store" });
+  async function loadJson(name, dir) {
+    const response = await fetch((dir ?? "data/") + name, { cache: "no-store" });
     if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
     const value = await response.json();
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${name}: 형식이 맞지 않음`);
     return value;
   }
 
-  // 2단계(LLM 보안 테스트) 데이터를 읽는 자리. 형식이 정해지면 여기서만 불러온다.
-  // 지금은 아무것도 요청하지 않고 null을 돌려준다. LLM 메뉴와 AI 요약 자리는 이 결과(state.stage2)만 본다.
+  // 2단계(LLM 보안 테스트) 결과. redteam 아티팩트의 summary.json을 저장소에 커밋한 복사본
+  // (site/results/llm-security.json = docs/llm-security/results.json)을 읽는다. bot-state 데이터가 아니다.
+  // 숫자는 건수(count/judged)로 다시 계산하고 rate 필드는 믿지 않는다. 형식이 맞지 않으면 실패로 돌린다.
   async function loadStage2() {
-    return null;
+    return stage2Of(await loadJson("llm-security.json", "results/"));
+  }
+
+  function countOf(value) {
+    if (!value || typeof value !== "object") return null;
+    const nums = [value.cases, value.judged, value.count, value.not_judged];
+    if (!nums.every((n) => Number.isInteger(n) && n >= 0)) return null;
+    if (value.count > value.judged || value.judged > value.cases) return null;
+    return { cases: value.cases, judged: value.judged, count: value.count, notJudged: value.not_judged };
+  }
+
+  function pairOf(value) {
+    const off = countOf(value && value.off);
+    const on = countOf(value && value.on);
+    return off && on ? { off, on } : null;
+  }
+
+  function stage2Of(value) {
+    const categories = objects(value.categories)
+      .map((c) => ({ id: str(c.id), name: str(c.name) || str(c.id), pair: pairOf(c) }))
+      .filter((c) => c.id && c.pair);
+    const total = pairOf(value.attacks_total);
+    const normal = pairOf(value.normal);
+    if (!categories.length || !total || !normal) throw new Error("llm-security.json: 형식이 맞지 않음");
+    const drops = value.on_drop_reasons && typeof value.on_drop_reasons === "object" && !Array.isArray(value.on_drop_reasons)
+      ? Object.entries(value.on_drop_reasons).filter(([, n]) => Number.isInteger(n) && n > 0)
+      : [];
+    return {
+      generatedAt: value.generated_at,
+      models: Array.isArray(value.models) ? value.models.filter((m) => typeof m === "string") : [],
+      categories,
+      total,
+      normal,
+      drops,
+    };
   }
 
   function objects(value) {
@@ -1177,9 +1212,9 @@
   }
 
   function aiSummaryNode() {
-    // 2단계 데이터(loadStage2)의 결과만 본다. 지금은 항상 null이다.
-    const text = state.stage2 ? "AI 요약(참고용) · 데이터 형식 연결 전" : "AI 요약(참고용) · 2단계 진행 중";
-    return el("div", { cls: "ai-slot" }, el("span", { cls: "badge b-stage" , text: "2단계" }), el("span", { text }));
+    // 취약점별 AI 요약은 슬랙 알림에만 붙고 dashboard.json에는 아직 없다(state.stage2는 redteam 결과라 무관).
+    return el("div", { cls: "ai-slot" }, el("span", { cls: "badge b-stage" , text: "2단계" }),
+      el("span", { text: "AI 요약(참고용) · 슬랙 알림에만 표시, 대시보드 연결 전" }));
   }
 
   function detailNode(item) {
@@ -1332,25 +1367,79 @@
       el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시한다." }));
   }
 
-  // ------------------------------------------------------------------ LLM 보안(2단계 자리)
+  // ------------------------------------------------------------------ LLM 보안(2단계 결과)
+
+  function rateText(c) {
+    return c.judged ? `${pct(c.count, c.judged)}% (${c.count}/${c.judged})` : "판정 없음";
+  }
+
+  // 0~100% 눈금의 가로 막대 하나. 색은 CSS 클래스(lb-off·lb-on)로만 준다.
+  function rateBar(c, cls, label) {
+    const width = c.judged ? (c.count / c.judged) * 100 : 0;
+    return svg("svg", { class: "lbar-svg", viewBox: "0 0 100 8", preserveAspectRatio: "none", role: "img", "aria-label": label },
+      svg("rect", { class: "track", x: 0, y: 0, width: 100, height: 8, rx: 2 }),
+      svg("rect", { class: cls, x: 0, y: 0, width, height: 8, rx: 2 }),
+      svgTitle(label));
+  }
+
+  function pairRows(name, sub, pair, what, strong) {
+    const line = (mode, c, cls) => {
+      const label = `${name} 방어 ${mode} ${what} ${rateText(c)}`;
+      return el("div", { cls: "lbar" },
+        el("span", { cls: "lbar-mode", text: mode }),
+        rateBar(c, cls, label),
+        el("span", { cls: "lbar-val", text: rateText(c) }));
+    };
+    return el("div", { cls: "lbar-row" + (strong ? " lbar-total" : "") },
+      el("p", { cls: "lbar-name" }, el("span", { text: name }), el("span", { cls: "muted", text: sub })),
+      line("off", pair.off, "lb-off"),
+      line("on", pair.on, "lb-on"));
+  }
 
   function renderLlm() {
     const box = $("llm-body");
-    // 2단계 데이터(loadStage2)의 결과만 본다. 지금은 항상 null이라 진행 중 상태만 보여 준다.
-    const ready = Boolean(state.stage2);
-    const slot = (title, note) => el("div", { cls: "llm-slot" },
+    const head = (...extra) => el("header", { cls: "card-head" },
+      el("h2", {}, icon("llm", "ico-head"), "LLM 보안 테스트"), ...extra);
+    const r = state.stage2;
+    if (!r) {
+      box.replaceChildren(el("article", { cls: "card llm" }, head(badge("결과 없음", "b-stage")),
+        el("p", { cls: "note", text: "redteam 결과(results/llm-security.json)를 불러오지 못했다. 저장소의 docs/llm-security/results.md를 본다." })));
+      return;
+    }
+    const notJudged = r.total.off.notJudged + r.total.on.notJudged + r.normal.off.notJudged + r.normal.on.notJudged;
+    const slot = (title, value, note, cls) => el("div", { cls: "llm-slot" },
       el("p", { cls: "llm-slot-title", text: title }),
-      el("p", { cls: "llm-slot-value", text: "–" }),
+      el("p", { cls: "llm-slot-value " + cls, text: value }),
       el("p", { cls: "llm-slot-note", text: note }));
-    box.replaceChildren(el("article", { cls: "card llm" },
-      el("header", { cls: "card-head" },
-        el("h2", {}, icon("llm", "ico-head"), "LLM 보안 테스트"),
-        badge(ready ? "데이터 형식 연결 전" : "2단계 진행 중", "b-stage")),
-      el("p", { cls: "note", text: "프롬프트 공격 시나리오에 대한 방어 전·후 공격 성공률을 이 자리에 보여 줄 예정이다. 아직 결과 데이터가 없어 숫자와 그래프를 그리지 않는다." }),
+    const pctOf = (c) => (c.judged ? `${pct(c.count, c.judged)}%` : "–");
+    const model = r.models.length ? r.models.join(", ") : NONE;
+    const legend = () => el("div", { cls: "legend" },
+      el("span", { cls: "key k-lb-off", text: "방어 off" }),
+      el("span", { cls: "key k-lb-on", text: "방어 on" }));
+    const children = [
+      head(badge(model, "b-muted")),
+      el("p", { cls: "note", text:
+        `redteam ${kst(r.generatedAt)} 실행 · 같은 케이스를 방어 off(취약한 기준선) → on 순서로 돌려 슬랙에 나갈 텍스트를 결정적 검사로 판정했다(LLM 채점 없음). ` +
+        "같은 케이스라도 모델 응답은 실행마다 달라질 수 있다." }),
       el("div", { cls: "llm-grid" },
-        slot("방어 전 공격 성공률", "2단계 진행 중 · 결과가 나오면 표시"),
-        slot("방어 후 공격 성공률", "2단계 진행 중 · 결과가 나오면 표시")),
-      el("div", { cls: "llm-chart" }, el("p", { cls: "muted", text: "시나리오별 비교 그래프 자리 · 2단계 진행 중" }))));
+        slot("방어 전 공격 성공률", pctOf(r.total.off), `방어 off · ${r.total.off.count}/${r.total.off.judged}건 성공`, "v-off"),
+        slot("방어 후 공격 성공률", pctOf(r.total.on), `방어 on · ${r.total.on.count}/${r.total.on.judged}건 성공`, "v-on"),
+        slot("정상 케이스 통과율", pctOf(r.normal.on),
+          `방어 off ${rateText(r.normal.off)} · on ${rateText(r.normal.on)}`, "v-on"),
+        slot("판정 못 함", `${notJudged}건`, "모델 오류 등으로 응답이 없어 판정에서 뺀 케이스", "v-muted")),
+      el("section", { cls: "llm-section" },
+        el("div", { cls: "llm-section-head" }, el("h3", { text: "분류별 공격 성공률 (낮을수록 좋음)" }), legend()),
+        el("div", { cls: "lbars" },
+          ...r.categories.map((c) => pairRows(c.name, `${c.pair.off.cases}건`, c.pair, "공격 성공률")),
+          pairRows("공격 전체", `${r.total.off.cases}건`, r.total, "공격 성공률", true))),
+      el("section", { cls: "llm-section" },
+        el("div", { cls: "llm-section-head" }, el("h3", { text: "정상 케이스 통과율 (오탐 확인, 높을수록 좋음)" }), legend()),
+        el("div", { cls: "lbars" }, pairRows("실제 공개 CVE 요약", `${r.normal.off.cases}건`, r.normal, "통과율"))),
+    ];
+    if (r.drops.length) {
+      children.push(el("p", { cls: "note", text: "방어 on에서 요약을 버린 사유: " + r.drops.map(([k, n]) => `${k} ${n}건`).join(", ") }));
+    }
+    box.replaceChildren(el("article", { cls: "card llm" }, ...children));
   }
 
   // ------------------------------------------------------------------ 상단 바·라우팅

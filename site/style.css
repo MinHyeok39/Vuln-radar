@@ -1812,13 +1812,14 @@ button.heat-cell:hover {
 
 .llm-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  margin-top: 12px;
 }
 
 .llm-slot {
   background: var(--inner);
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius-in);
   padding: 16px;
 }
@@ -1835,23 +1836,118 @@ button.heat-cell:hover {
   margin: 6px 0;
 }
 
+.llm-slot-value.v-off {
+  color: var(--accent);
+}
+
+.llm-slot-value.v-on {
+  color: var(--tx);
+}
+
+.llm-slot-value.v-muted {
+  color: var(--tx2);
+}
+
 .llm-slot-note {
   color: var(--tx3);
   font-size: 12px;
 }
 
-.llm-chart {
-  margin-top: 12px;
-  min-height: 160px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* 분류별 방어 off·on 막대(0~100% 눈금) */
+.llm-section {
+  margin-top: 16px;
   background: var(--inner);
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line-soft);
   border-radius: var(--radius-in);
+  padding: 14px 16px 16px;
+}
+
+.llm-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-bottom: 10px;
+}
+
+.llm-section-head h3 {
+  margin: 0;
   font-size: 13px;
-  text-align: center;
-  padding: 16px;
+  font-weight: 700;
+  color: var(--tx2);
+}
+
+.lbars {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.lbar-total {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.lbar-name {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lbar-name .muted {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lbar {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.lbar-mode {
+  color: var(--tx3);
+  font-weight: 600;
+}
+
+.lbar-val {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lbar-svg {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.lbar-svg .lb-off {
+  fill: var(--accent);
+}
+
+.lbar-svg .lb-on {
+  fill: var(--medium);
+}
+
+.k-lb-off::before {
+  background: var(--accent);
+}
+
+.k-lb-on::before {
+  background: var(--medium);
 }
 
 /* ------------------------------------------------------------------ 반응형 */
@@ -1863,7 +1959,8 @@ button.heat-cell:hover {
 }
 
 @media (max-width: 1180px) {
-  .kpis {
+  .kpis,
+  .llm-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
