@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-14T07:36:03+00:00",
+ "generated_at": "2026-12-14T13:13:50+00:00",
  "history": {
   "rebuilt_at": "2026-12-14T03:07:29+00:00",
   "source": "actions_api"
@@ -264,6 +264,32 @@
    "scheduled_for": null,
    "started_at": "2026-12-14T07:35:51+00:00",
    "trigger": "manual"
+  },
+  {
+   "alerts": 36,
+   "alerts_sent": 36,
+   "baseline": false,
+   "collected": {
+    "kev": 1826,
+    "nvd": 369,
+    "requeried": 9
+   },
+   "confirmed": 260,
+   "delay_seconds": 3335,
+   "error": null,
+   "finished_at": "2026-12-14T13:13:50+00:00",
+   "matches": 274,
+   "messages_sent": 6,
+   "new_matches": 145,
+   "number": 12,
+   "realerts": 0,
+   "records": 391,
+   "records_confirmed": 377,
+   "result": "success",
+   "schedule": "17 */3 * * *",
+   "scheduled_for": "2026-12-14T12:17:00+00:00",
+   "started_at": "2026-12-14T13:12:35+00:00",
+   "trigger": "external"
   }
  ],
  "schedule_periods": [
@@ -281,11 +307,12 @@
   }
  ],
  "schedule_summary": {
-  "average_delay_seconds": 15204,
-  "expected": 13,
+  "average_delay_seconds": 12237,
+  "duplicates": 0,
+  "expected": 15,
   "grace_hours": 6,
   "max_delay_seconds": 17044,
-  "missed": 8,
+  "missed": 10,
   "missed_slots": [
    "2026-12-11T12:00:00+00:00",
    "2026-12-11T18:00:00+00:00",
@@ -294,14 +321,15 @@
    "2026-12-13T00:00:00+00:00",
    "2026-12-13T12:00:00+00:00",
    "2026-12-13T18:00:00+00:00",
-   "2026-12-14T00:00:00+00:00"
-  ],
-  "next_slot": "2026-12-14T09:17:00+00:00",
-  "observed": 3,
-  "pending": 2,
-  "pending_slots": [
+   "2026-12-14T00:00:00+00:00",
    "2026-12-14T03:17:00+00:00",
    "2026-12-14T06:17:00+00:00"
+  ],
+  "next_slot": "2026-12-14T15:17:00+00:00",
+  "observed": 4,
+  "pending": 1,
+  "pending_slots": [
+   "2026-12-14T09:17:00+00:00"
   ],
   "periods": [
    {
@@ -332,7 +360,9 @@
    "2026-12-13T18:00:00+00:00",
    "2026-12-14T00:00:00+00:00",
    "2026-12-14T03:17:00+00:00",
-   "2026-12-14T06:17:00+00:00"
+   "2026-12-14T06:17:00+00:00",
+   "2026-12-14T09:17:00+00:00",
+   "2026-12-14T12:17:00+00:00"
   ]
  },
  "version": 3
