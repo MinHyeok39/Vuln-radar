@@ -2,11 +2,13 @@
 # vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
 # aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
 # eol: true는 벤더 지원이 끝난 버전이다(생략하면 false). 알림에 "지원 종료 버전"을 붙인다.
+# group은 대시보드 묶음: endpoint(임직원 PC·도구), server(서버), network(네트워크 장비·저장장치).
 assets:
   - id: fw-01
     vendor: Fortinet
     product: FortiOS
     version: "7.2.5"
+    group: network
     purpose: 사내 경계 방화벽 및 임직원 SSL VPN 게이트웨이
     aliases:
       - source: kev
@@ -25,12 +27,14 @@ assets:
     vendor: OpenBSD
     product: OpenSSH
     version: "9.3p1"
+    group: server
     purpose: 리눅스 서버 관리자 원격 접속 및 파일 전송
     aliases: []
   - id: rmt-01
     vendor: TeamViewer
     product: Desktop
     version: "15.49.2"
+    group: endpoint
     purpose: 임직원 PC 장애 대응용 원격지원 도구
     aliases:
       - source: cpe
@@ -57,6 +61,7 @@ assets:
     vendor: Microsoft
     product: Exchange Server
     version: "2019 CU13"
+    group: server
     purpose: 사내 이메일 및 일정 공유 서버
     aliases:
       - source: kev
@@ -71,6 +76,7 @@ assets:
     vendor: Atlassian
     product: Confluence
     version: "8.5.4"
+    group: server
     purpose: 사내 문서화 및 팀 협업 위키
     aliases:
       - source: kev
@@ -101,6 +107,7 @@ assets:
     vendor: GitLab
     product: GitLab
     version: "16.7.2"
+    group: server
     purpose: 개발팀 소스코드 저장소 및 CI/CD 협업 서버
     aliases:
       - source: kev
@@ -119,6 +126,7 @@ assets:
     vendor: Apache
     product: HTTP Server
     version: "2.4.58"
+    group: server
     purpose: 회사 소개 홈페이지 및 리버스 프록시 웹서버
     aliases:
       - source: cna
@@ -129,6 +137,7 @@ assets:
     vendor: Apache
     product: Tomcat
     version: "10.1.18"
+    group: server
     purpose: 사내 업무용 웹 애플리케이션 서버(WAS)
     aliases:
       - source: cna
@@ -139,6 +148,7 @@ assets:
     vendor: Microsoft
     product: Windows
     version: "11 23H2"
+    group: endpoint
     purpose: 임직원 업무용 PC 표준 운영체제
     eol: true  # Windows 11 23H2는 지원 종료. Microsoft CNA가 새 CVE에 23H2를 적지 않는다
     aliases:
@@ -170,6 +180,7 @@ assets:
     vendor: Linux
     product: Kernel
     version: "6.1.0"
+    group: server
     purpose: 사내 웹 및 업무 서버 운영체제 커널
     aliases:
       - source: cpe
@@ -184,6 +195,7 @@ assets:
     vendor: Google
     product: Chrome
     version: "120.0.6099.199"
+    group: endpoint
     purpose: 임직원 업무용 표준 웹 브라우저
     aliases:
       - source: kev
@@ -278,6 +290,7 @@ assets:
     vendor: Synology
     product: DiskStation Manager (DSM)
     version: "7.2.1"
+    group: network
     purpose: 부서별 공용 문서 저장 및 사내 파일 공유 NAS
     aliases:
       - source: cpe
@@ -292,6 +305,7 @@ assets:
     vendor: Veeam
     product: Backup & Replication
     version: "12.1.0"
+    group: server
     purpose: 주요 서버 및 파일 공유 데이터 정기 백업
     aliases:
       - source: cpe
@@ -310,6 +324,7 @@ assets:
     vendor: Adobe
     product: Acrobat and Reader
     version: "2023.008.20470"
+    group: endpoint
     purpose: 계약서 및 보고서 PDF 열람·편집 도구
     aliases:
       - source: kev

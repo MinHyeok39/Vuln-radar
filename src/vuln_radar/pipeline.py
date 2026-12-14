@@ -377,6 +377,7 @@ def _execute(
     # 4. 중복 기록과 비교.
     decision = plan(state, pairs, policy.should_notify)
     log.matches = len(decision.pairs)
+    log.confirmed = sum(1 for m, _ in decision.pairs if m.status == MATCH_CONFIRMED)
     log.new_matches = sum(1 for m, _ in decision.pairs if state is None or (m.cve_id, m.asset_id) not in state.entries)
     log.baseline = decision.baseline
     records_by_cve: dict[str, list[VulnRecord]] = {}
@@ -488,6 +489,8 @@ def _execute(
             titles={cve: _summary(records_by_cve.get(cve, [])) for cve in matched_cves},
             state=new_state,
             previous_items=load_previous_items(dashboard_path),
+            feeds={"kev_count": len(kev_records), "nvd_from": nvd_start, "nvd_to": now,
+                   "nvd_count": len(nvd_records), "cache_count": len(cache.entries)},
         ), dashboard_path)
     except OSError as exc:
         out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")

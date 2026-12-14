@@ -6,6 +6,9 @@
 
 dashboard.json의 항목은 "기록된 (CVE, 자산) 전체 + 이번 실행 매칭"이다. NVD에만 있는 CVE는 NVD 수정분에
 들어온 실행에서만 매칭되므로, 이번 실행에 없는 기록은 직전 dashboard.json의 내용을 이어 쓰고 current=false로 둔다.
+
+형식 version 2(1에서 필드만 추가): 자산 group, dashboard.json feeds(이번 실행 수집 범위·건수),
+runs.json runs[].confirmed(실행별 확정 매칭 수), schedule_summary.slots(최근 30일 예약 시각, 최대 240)·next_slot.
 """
 
 from __future__ import annotations
@@ -25,7 +28,9 @@ from .state import AlertState
 DASHBOARD_FILE = "dashboard.json"
 RUNS_FILE = "runs.json"
 RUNS_LIMIT = 200
-DATA_VERSION = 1
+DATA_VERSION = 2
+SLOTS_DAYS = 30
+SLOTS_LIMIT = 240
 
 TRIGGER_SCHEDULE = "schedule"
 TRIGGER_MANUAL = "manual"
@@ -182,6 +187,7 @@ class RunRecord:
     nvd: int | None = None
     requeried: int | None = None
     matches: int | None = None
+    confirmed: int | None = None
     new_matches: int | None = None
     realerts: int | None = None
     alerts: int | None = None
@@ -214,6 +220,7 @@ class RunRecord:
             "finished_at": _time(self.finished_at),
             "collected": {"kev": self.kev, "nvd": self.nvd, "requeried": self.requeried},
             "matches": self.matches,
+            "confirmed": self.confirmed,
             "new_matches": self.new_matches,
             "realerts": self.realerts,
             "alerts": self.alerts,
@@ -241,6 +248,8 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime) -> dict[str, Any
     observed = {datetime.fromisoformat(run["scheduled_for"]) for run in same}
     missed = [slot for slot in expected if slot not in observed]
     delays = [run["delay_seconds"] for run in same if isinstance(run.get("delay_seconds"), int)]
+    window = [slot for slot in expected if slot >= now - timedelta(days=SLOTS_DAYS)][-SLOTS_LIMIT:]
+    upcoming = cron.slots(now + timedelta(minutes=1), now + timedelta(days=8))
     return {
         "schedule": cron_text,
         "since": _time(first),
@@ -250,6 +259,8 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime) -> dict[str, Any
         "missed_slots": [_time(slot) for slot in missed[-20:]],
         "average_delay_seconds": round(sum(delays) / len(delays)) if delays else None,
         "max_delay_seconds": max(delays) if delays else None,
+        "slots": [_time(slot) for slot in window],
+        "next_slot": _time(upcoming[0]) if upcoming else None,
     }
 
 
@@ -275,10 +286,11 @@ def append_run(path: Path, record: RunRecord, *, now: datetime) -> dict[str, Any
 
 def _asset_dict(asset: Asset | None, asset_id: str) -> dict[str, Any]:
     if asset is None:  # assets.yaml에서 빠진 자산의 기록
-        return {"id": asset_id, "vendor": None, "product": None, "version": None, "eol": False, "purpose": None}
+        return {"id": asset_id, "vendor": None, "product": None, "version": None, "eol": False, "purpose": None,
+                "group": None}
     return {
         "id": asset.id, "vendor": asset.vendor, "product": asset.product, "version": asset.version,
-        "eol": asset.eol, "purpose": getattr(asset, "purpose", None),
+        "eol": asset.eol, "purpose": getattr(asset, "purpose", None), "group": asset.group,
     }
 
 
@@ -292,6 +304,8 @@ class DashboardInput:
     titles: Mapping[str, str | None]
     state: AlertState | None
     previous_items: list[dict[str, Any]] = field(default_factory=list)
+    # 이번 실행 수집: kev_count, nvd_from, nvd_to, nvd_count, cache_count(NVD 재조회 저장 건수)
+    feeds: Mapping[str, Any] | None = None
 
 
 def build_dashboard(data: DashboardInput) -> dict[str, Any]:
@@ -353,7 +367,20 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         "assets": [_asset_dict(asset, asset.id) for asset in data.assets],
         "rules": {priority: sorted(statuses) for priority, statuses in data.rules.items()},
         "unscored_max_age_days": data.unscored_max_age_days,
+        "feeds": _feeds(data.feeds),
         "items": [items[key] for key in sorted(items)],
+    }
+
+
+def _feeds(feeds: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if feeds is None:
+        return None
+    return {
+        "kev_count": feeds.get("kev_count"),
+        "nvd_from": _time(feeds.get("nvd_from")),
+        "nvd_to": _time(feeds.get("nvd_to")),
+        "nvd_count": feeds.get("nvd_count"),
+        "cache_count": feeds.get("cache_count"),
     }
 
 
