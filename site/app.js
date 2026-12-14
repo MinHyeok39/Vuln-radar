@@ -908,23 +908,27 @@
     stats.replaceChildren(
       stat("예정", isNum(s.expected) ? `${s.expected}회` : "–"),
       stat("실행", isNum(s.observed) ? `${s.observed}회` : "–"),
+      stat("대기", isNum(s.pending) ? `${s.pending}회` : "–"),
       stat("누락", isNum(s.missed) ? `${s.missed}회` : "–", isNum(s.missed) && s.missed > 0),
       stat("평균 지연", duration(s.average_delay_seconds), isNum(s.average_delay_seconds) && s.average_delay_seconds > 1800),
       stat("최대 지연", duration(s.max_delay_seconds)));
     const nextTime = toTime(s.next_slot);
     next.textContent = `다음 실행: ${nextTime === null ? NONE : kst(nextTime) + " KST"}`;
     const sinceTime = toTime(s.since);
-    since.textContent = `집계 시작 시각: ${sinceTime === null ? NONE : kst(sinceTime) + " KST"} (예정·실행·누락·지연은 이때부터)`;
+    const grace = isNum(s.grace_hours) ? s.grace_hours : null;
+    since.textContent = `집계 시작 시각: ${sinceTime === null ? NONE : kst(sinceTime) + " KST"} (예정·실행·대기·누락·지연은 이때부터)` +
+      (grace === null ? "" : ` · 예정 시각 뒤 ${grace}시간 안은 대기, ${grace}시간이 지나도 예약 실행이 없으면 누락`);
 
     const runs = runList();
     const missed = new Set((Array.isArray(s.missed_slots) ? s.missed_slots : []).map(toTime).filter((time) => time !== null));
+    const pending = new Set((Array.isArray(s.pending_slots) ? s.pending_slots : []).map(toTime).filter((time) => time !== null));
     const bySlot = new Map();
     for (const run of runs) {
       const slot = toTime(run.scheduled_for);
       if (slot !== null) bySlot.set(slot, run);
     }
     // slots가 없으면(version 1) 실행 기록의 예정 시각과 누락 시각으로만 그린다.
-    const slotSource = Array.isArray(s.slots) ? s.slots.map(toTime) : [...bySlot.keys(), ...missed];
+    const slotSource = Array.isArray(s.slots) ? s.slots.map(toTime) : [...bySlot.keys(), ...missed, ...pending];
     const slots = [...new Set([...slotSource, ...bySlot.keys()].filter((time) => time !== null))].sort((a, b) => a - b);
     const runTimes = runs.map((run) => toTime(run.started_at)).filter((time) => time !== null);
     const firstRun = runTimes.length ? Math.min(...runTimes) : null;
@@ -968,6 +972,10 @@
             svg("rect", { x: px, y: laneB - 4, width: Math.max(2, sx - px), height: 8, rx: 2, fill: delayFill }, svgTitle(tip)),
             svg("circle", { class: failed ? "run-fail" : "run-ok", cx: sx, cy: laneB, r: 4.5 }, svgTitle(tip)));
         }
+      } else if (pending.has(slot)) {
+        // 유예 시간 안: 예약 실행이 아직 올 수 있다
+        root.append(svg("circle", { class: "slot-pending", cx: px, cy: laneA, r: 4.5 },
+          svgTitle(`예약 ${kst(slot)} · 대기(${grace ?? "?"}시간 안에 실행이 오면 정상, 안 오면 누락)`)));
       } else if (missed.has(slot) || (firstRun !== null && slot >= firstRun)) {
         root.append(svg("g", { class: "missed" },
           svg("line", { x1: px - 4, x2: px + 4, y1: laneA - 4, y2: laneA + 4 }),

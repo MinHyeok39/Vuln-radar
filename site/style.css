@@ -757,6 +757,11 @@ select.input {
   background: var(--tx2);
 }
 
+.k-pending::before {
+  border-radius: 50%;
+  border: 1.6px solid var(--high);
+}
+
 .k-missed::before {
   border-radius: 0;
   background: linear-gradient(45deg, transparent 42%, var(--accent) 42%, var(--accent) 58%, transparent 58%),
@@ -1320,6 +1325,12 @@ select.input {
   stroke-width: 1.2;
 }
 
+.slot-pending {
+  fill: none;
+  stroke: var(--high);
+  stroke-width: 1.6;
+}
+
 .missed line {
   stroke: var(--accent);
   stroke-width: 2;
@@ -1367,7 +1378,7 @@ select.input {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 10px;
 }
@@ -1867,6 +1878,33 @@ button.heat-cell:hover {
 @media (max-width: 900px) {
   .main {
     padding: 18px 16px 28px;
+  }
+}
+
+/* 768px 미만: 72px 막대를 숨기고 왼쪽 위 메뉴 버튼만 남겨 본문을 전체 폭으로 쓴다.
+   메뉴 버튼은 페이지 맨 위에 붙어 함께 스크롤되고, 열면 지금처럼 고정 서랍과 가림막으로 덮는다. */
+@media (max-width: 767.98px) {
+  .app {
+    padding-left: 0;
+  }
+
+  .side:not(.is-open) {
+    position: absolute;
+    bottom: auto;
+    width: auto;
+    padding: 16px 0 0 8px;
+    background: transparent;
+    border-right: 0;
+    transition: none;
+  }
+
+  .side:not(.is-open) > :not(.brand) {
+    display: none;
+  }
+
+  .topbar {
+    padding-left: 40px;
+    min-height: 40px;
   }
 }
 

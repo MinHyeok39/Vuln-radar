@@ -62,8 +62,13 @@ def test_schedule_summary_counts_missed_slots_and_average_delay():
     runs = [run(0, 10), run(6, 50), RunRecord(started_at=NOW, trigger="manual").to_dict(), run(12, 0)]
     summary = schedule_summary(runs, datetime(2026, 12, 14, 13, 0, tzinfo=UTC))
     assert summary["expected"] == 5  # 0:17, 3:17, 6:17, 9:17, 12:17
-    assert summary["observed"] == 3 and summary["missed"] == 2
-    assert summary["missed_slots"] == ["2026-12-14T03:17:00+00:00", "2026-12-14T09:17:00+00:00"]
+    # 실행이 없는 3:17은 9시간 43분 지나 누락, 9:17은 3시간 43분이라 아직 대기(유예 6시간)
+    assert summary["observed"] == 3 and summary["missed"] == 1 and summary["pending"] == 1
+    assert summary["missed_slots"] == ["2026-12-14T03:17:00+00:00"]
+    assert summary["pending_slots"] == ["2026-12-14T09:17:00+00:00"] and summary["grace_hours"] == 6
+    strict = schedule_summary(runs, datetime(2026, 12, 14, 13, 0, tzinfo=UTC), grace_hours=0)
+    assert strict["missed_slots"] == ["2026-12-14T03:17:00+00:00", "2026-12-14T09:17:00+00:00"]
+    assert strict["pending"] == 0 and strict["pending_slots"] == []
     assert summary["average_delay_seconds"] == 20 * 60 and summary["max_delay_seconds"] == 50 * 60
     assert schedule_summary([runs[2]], NOW) is None
 
@@ -320,3 +325,22 @@ def test_sidebar_collapses_with_accessible_controls():
     # 펼친 사이드바는 고정 위치로 겹쳐 그리고, 본문은 막대 폭만큼만 비운다
     assert re.search(r"\.app \{\s+min-height: 100vh;\s+padding-left: var\(--rail\);", css)
     assert re.search(r"\.side \{\s+position: fixed;", css)
+
+
+def test_narrow_screen_hides_rail_and_keeps_menu_button():
+    css = _site_text(".css")["style.css"]
+    block = re.search(r"@media \(max-width: 767\.98px\) \{(.+?)\n\}\n", css, re.S).group(1)
+    assert re.search(r"\.app \{\s+padding-left: 0;", block)  # 본문 전체 폭
+    assert re.search(r"\.side:not\(\.is-open\) > :not\(\.brand\) \{\s+display: none;", block)  # 메뉴 버튼만
+    assert ".side.is-open" not in block  # 연 상태(고정 서랍·가림막)는 넓은 화면과 같은 규칙
+
+
+def test_timeline_splits_pending_and_missed():
+    html = _site_text(".html")["index.html"]
+    js = _site_text(".js")["app.js"]
+    labels = re.findall(r'stat\("([^"]+)"', js)
+    assert labels[:4] == ["예정", "실행", "대기", "누락"]
+    assert '<span class="key k-pending">대기</span>' in html
+    assert 'svg("circle", { class: "slot-pending"' in js and "s.pending_slots" in js
+    # 대기 슬롯을 실행 기록 이후라는 이유로 누락으로 그리지 않는다(대기 검사가 먼저)
+    assert js.index("pending.has(slot)") < js.index("missed.has(slot)")

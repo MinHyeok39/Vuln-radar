@@ -32,6 +32,7 @@ from typing import Any
 import yaml
 
 from .dashboard import (
+    DEFAULT_MISSED_GRACE_HOURS,
     RESULT_FAILURE,
     RESULT_SUCCESS,
     TRIGGER_MANUAL,
@@ -40,6 +41,7 @@ from .dashboard import (
     _read_json,
     _time,
     _write_json,
+    load_missed_grace_hours,
     runs_document,
     schedule_delay,
 )
@@ -51,6 +53,7 @@ SOURCE_API = "actions_api"
 SOURCE_BOT_STATE = "bot_state"
 WORKFLOW_PATH = ".github/workflows/scan.yml"
 FULL_DEPTH = "2147483647"
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 
 Commit = tuple[datetime, dict]
 
@@ -310,8 +313,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bot-state-ref", default="origin/bot-state")
     parser.add_argument("--main-ref", default="origin/main")
     parser.add_argument("--fetch", action="store_true", help="필요한 브랜치의 git 기록 전체를 받는다(얕은 clone)")
+    parser.add_argument("--config", type=Path, default=CONFIG_PATH, help="누락 판정 유예 시간을 읽을 config.yaml")
     args = parser.parse_args(argv)
     now = datetime.now(UTC)
+    try:
+        grace_hours = load_missed_grace_hours(args.config)
+    except (OSError, ValueError):
+        grace_hours = DEFAULT_MISSED_GRACE_HOURS
+        print(f"[실행 기록] config.yaml의 schedule.missed_grace_hours를 읽지 못해 기본 {grace_hours}시간을 쓴다")
 
     data = _read_json(args.runs)
     data = data if isinstance(data, dict) else {}
@@ -347,7 +356,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[실행 기록] Actions 목록 없음: bot-state로 {len(runs)}건(방식 알 수 없음 {unknown}건). 다음 실행에서 다시 시도")
         else:
             print("[실행 기록] Actions 목록 없음: 이전에 만든 실행 기록을 그대로 둔다. 다음 실행에서 다시 시도")
-    _write_json(runs_document(runs, now, periods=periods, history=history), args.runs)
+    _write_json(runs_document(runs, now, periods=periods, history=history, grace_hours=grace_hours), args.runs)
     return 0
 
 

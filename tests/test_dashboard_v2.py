@@ -110,25 +110,32 @@ def test_schedule_summary_by_cron_period_matches_operations():
     summary = schedule_summary(_real_runs(), now, PERIODS)
     # 예정: cron이 main에 들어간 12/11 15:11 KST 이후 첫 슬롯 12/11 21:00 KST(12:00Z) ~ 12/14 09:00 KST(이전 cron
     # 11회), 12/14 09:43 KST 이후 새 cron은 아직 없음(12:17 KST 전)
-    assert summary["expected"] == 11 and summary["observed"] == 3 and summary["missed"] == 8
+    # 실행이 없는 8개 중 12/14 09:00 KST(00:00Z)는 2시간 41분 지나 아직 대기, 나머지 7개는 6시간이 지나 누락
+    assert summary["expected"] == 11 and summary["observed"] == 3
+    assert summary["pending"] == 1 and summary["missed"] == 7
+    assert summary["pending_slots"] == ["2026-12-14T00:00:00+00:00"]
     assert summary["since"] == "2026-12-11T12:00:00+00:00"  # 집계 시작(12/11 21:00 KST)
     assert summary["average_delay_seconds"] == round((17054 + 11669 + 16921) / 3)  # 4시간 13분
     assert summary["max_delay_seconds"] == 17054
     assert summary["next_slot"] == "2026-12-14T03:17:00+00:00"  # 12:17 KST
     assert summary["schedule"] == NEW_CRON and summary["periods"] == PERIODS
-    assert summary["missed_slots"][-1] == "2026-12-14T00:00:00+00:00"
+    assert summary["missed_slots"][-1] == "2026-12-13T18:00:00+00:00"
 
     later = schedule_summary(_real_runs() + [_record(8, "schedule", "2026-12-14T03:40:00+00:00", NEW_CRON)],
                              datetime(2026, 12, 14, 4, 0, tzinfo=UTC), PERIODS)
-    assert (later["expected"], later["observed"], later["missed"]) == (12, 4, 8)
+    assert (later["expected"], later["observed"], later["pending"], later["missed"]) == (12, 4, 1, 7)
+    six_hours = schedule_summary(_real_runs(), datetime(2026, 12, 14, 6, 0, tzinfo=UTC), PERIODS)
+    # 6시간이 되는 순간 누락으로 바뀐다. 새 cron의 03:17Z는 2시간 43분이라 대기
+    assert six_hours["missed_slots"][-1] == "2026-12-14T00:00:00+00:00" and six_hours["missed"] == 8
+    assert six_hours["pending_slots"] == ["2026-12-14T03:17:00+00:00"]
     assert later["next_slot"] == "2026-12-14T06:17:00+00:00"
 
 
 def test_schedule_summary_counts_all_slots_missed_before_any_scheduled_run():
     summary = schedule_summary([_record(1, "manual", "2026-12-11T07:00:46+00:00")],
                                datetime(2026, 12, 12, 1, 0, tzinfo=UTC), PERIODS[:1])
-    # 예약 실행이 한 번도 없어도 cron이 들어간 뒤의 예정 시각(12:00Z, 18:00Z, 00:00Z)은 누락
-    assert (summary["expected"], summary["observed"], summary["missed"]) == (3, 0, 3)
+    # 예약 실행이 한 번도 없어도 cron이 들어간 뒤의 예정 시각은 센다: 12:00Z·18:00Z는 누락, 00:00Z는 1시간이라 대기
+    assert (summary["expected"], summary["observed"], summary["pending"], summary["missed"]) == (3, 0, 1, 2)
     assert summary["average_delay_seconds"] is None and summary["next_slot"] == "2026-12-12T06:00:00+00:00"
 
 
@@ -353,3 +360,46 @@ def test_actions_are_pinned_to_node24_versions(name):
     for action, major in re.findall(r"uses: actions/([a-z-]+)@v(\d+)\.\d+\.\d+", text):
         assert int(major) >= minimum[action], action
     assert not re.search(r"uses: actions/[a-z-]+@v\d+\s*$", text, re.M)  # 주 버전만 쓴 것 없음
+
+
+# ---------------------------------------------------------------- 누락 판정 유예 시간(config.yaml)
+
+
+def test_missed_grace_hours_from_config(tmp_path):
+    from vuln_radar.dashboard import DEFAULT_MISSED_GRACE_HOURS, load_missed_grace_hours
+
+    assert load_missed_grace_hours(ROOT / "config.yaml") == DEFAULT_MISSED_GRACE_HOURS == 6
+    path = tmp_path / "config.yaml"
+    path.write_text("priority: {}\n", encoding="utf-8")
+    assert load_missed_grace_hours(path) == 6  # 절이 없으면 기본값
+    path.write_text("schedule:\n  missed_grace_hours: 12\n", encoding="utf-8")
+    assert load_missed_grace_hours(path) == 12
+    for bad in ("-1", "49", "1.5", "true", "'6'"):
+        path.write_text(f"schedule:\n  missed_grace_hours: {bad}\n", encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_missed_grace_hours(path)
+    path.write_text("schedule:\n  missed_grace_hours: 6\n  other: 1\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_missed_grace_hours(path)
+
+
+def test_pipeline_and_backfill_use_configured_grace(tmp_path, monkeypatch):
+    at = datetime(2026, 12, 14, 4, 0, tzinfo=UTC)
+    path = tmp_path / "runs.json"
+    append_run(path, RunRecord(started_at=at, trigger="manual", number=1), now=at, grace_hours=1)
+    # Actions 목록으로 이미 만든 기록(다시 만들지 않음)이라 backfill은 git을 읽지 않고 요약만 다시 계산한다
+    history = {"source": "actions_api", "rebuilt_at": "2026-12-14T03:00:00+00:00"}
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "schedule_periods": PERIODS,
+                                "history": history}), encoding="utf-8")
+    data = append_run(path, RunRecord(started_at=at, trigger="manual", number=2), now=at, grace_hours=1)
+    # 유예 1시간: 00:00Z(4시간 전)도 누락, 03:17Z(43분 전)만 대기
+    assert data["schedule_summary"]["grace_hours"] == 1
+    assert data["schedule_summary"]["pending_slots"] == ["2026-12-14T03:17:00+00:00"]
+
+    config = tmp_path / "config.yaml"
+    config.write_text("schedule:\n  missed_grace_hours: 0\n", encoding="utf-8")
+    monkeypatch.setattr(backfill, "_git_periods", lambda ref: PERIODS)
+    monkeypatch.setattr(backfill, "_git_commits", lambda ref: pytest.fail("다시 만들 필요가 없는데 git을 읽음"))
+    assert backfill.main(["--runs", str(path), "--config", str(config)]) == 0
+    summary = json.loads(path.read_text(encoding="utf-8"))["schedule_summary"]
+    assert summary["grace_hours"] == 0 and summary["pending"] == 0

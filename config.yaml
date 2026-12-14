@@ -22,3 +22,8 @@ notify:
 # 기록에 없는 새 (CVE, 자산) 조합이 그 CVE를 필요로 할 때 다시 조회한다.
 nvd_requery:
   cache_days: 30
+
+# 예약 실행 집계(대시보드 runs.json). 예정 시각이 지나고 이 시간(시간 단위 정수, 0~48) 안에 예약 실행이 오지 않았으면
+# "대기", 이 시간이 지나도 오지 않았으면 "누락"으로 센다. GitHub Actions 예약 실행은 몇 시간씩 늦기도 한다.
+schedule:
+  missed_grace_hours: 6

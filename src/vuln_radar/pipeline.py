@@ -36,6 +36,7 @@ from pathlib import Path
 from . import scorer
 from .dashboard import (
     DASHBOARD_FILE,
+    DEFAULT_MISSED_GRACE_HOURS,
     RESULT_SUCCESS,
     RUNS_FILE,
     TRIGGER_LOCAL,
@@ -43,6 +44,7 @@ from .dashboard import (
     DashboardInput,
     RunRecord,
     append_run,
+    load_missed_grace_hours,
     load_previous_items,
     write_dashboard,
 )
@@ -238,23 +240,28 @@ def run(
     except Exception as exc:
         if record.error is None:
             record.fail("알림 설정 오류" if isinstance(exc, NotifierError) else "예상하지 못한 오류")
-        _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out)
+        _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out, root=root)
         raise
     if code == 0:
         record.result, record.error = RESULT_SUCCESS, None
     elif record.error is None:
         record.fail("실패")
-    return 1 if _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out) else code
+    return 1 if _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out, root=root) else code
 
 
 def _finish_run(record: RunRecord, state_path: Path, *, dry_run: bool, now: datetime, clock: float,
-                out: Output) -> bool:
+                out: Output, root: Path = ROOT) -> bool:
     """runs.json에 기록한다. 쓰기에 실패하면 True."""
     if dry_run:
         return False
     record.finished_at = now + timedelta(seconds=time.monotonic() - clock)
     try:
-        append_run(Path(state_path).parent / RUNS_FILE, record, now=record.finished_at)
+        grace_hours = load_missed_grace_hours(root / "config.yaml")
+    except (OSError, ValueError):
+        # 설정 오류는 _execute에서 이미 실패로 처리했다. 실행 기록은 기본 유예 시간으로라도 남긴다.
+        grace_hours = DEFAULT_MISSED_GRACE_HOURS
+    try:
+        append_run(Path(state_path).parent / RUNS_FILE, record, now=record.finished_at, grace_hours=grace_hours)
     except OSError as exc:
         out(f"실행 기록(runs.json) 저장 실패: {type(exc).__name__}")
         return True
@@ -280,6 +287,7 @@ def _execute(
     scoring = scorer.load_config(root / "config.yaml")
     policy = load_policy(root / "config.yaml")
     cache_days = load_cache_days(root / "config.yaml")
+    load_missed_grace_hours(root / "config.yaml")  # 잘못된 값이면 여기서 실패시킨다(실행 기록은 기본값으로 남김)
     cache_path = Path(state_path).parent / NVD_CACHE_FILE
     try:
         state = load_state(state_path)

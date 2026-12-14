@@ -16,6 +16,8 @@ runs.json 형식 version 3(dashboard.json은 2 그대로):
   cron으로 그 since 이후 첫 예정 시각부터 세고(schedule_summary.since = 집계 시작), 다음 실행은 마지막 시기(지금
   scan.yml)의 cron으로 계산한다. schedule_summary.periods로도 보여 준다.
 - history: 실행 목록의 출처({"source": "actions_api"|"bot_state", "rebuilt_at"}). backfill.py가 쓴다.
+- schedule_summary.pending·pending_slots·grace_hours(필드 추가): 예약 실행이 없는 예정 시각 중 아직 유예 시간
+  (config.yaml schedule.missed_grace_hours, 기본 6시간) 안인 것은 "대기", 지난 것만 "누락"(missed)으로 센다.
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
+import yaml
+
 from .models import Asset, MatchResult, PriorityResult
 from .state import AlertState
 
@@ -39,6 +43,10 @@ DASHBOARD_VERSION = 2
 RUNS_VERSION = 3
 SLOTS_DAYS = 30
 SLOTS_LIMIT = 240
+# 예정 시각이 지나고 이 시간 안에는 예약 실행이 아직 올 수 있어 "대기"로, 지나도 안 오면 "누락"으로 센다.
+# GitHub Actions 예약 실행은 몇 시간씩 늦기도 한다(관측 최대 4시간 44분). config.yaml schedule.missed_grace_hours.
+DEFAULT_MISSED_GRACE_HOURS = 6
+MAX_MISSED_GRACE_HOURS = 48
 
 TRIGGER_SCHEDULE = "schedule"
 TRIGGER_MANUAL = "manual"
@@ -282,9 +290,27 @@ def _periods_from_runs(scheduled: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return clean_periods(periods)
 
 
+def load_missed_grace_hours(config_path: str | Path) -> int:
+    """config.yaml의 schedule.missed_grace_hours. 절이 없으면 기본 6시간."""
+    with Path(config_path).open(encoding="utf-8") as stream:
+        data = yaml.safe_load(stream) or {}
+    section = data.get("schedule") if isinstance(data, dict) else None
+    if section is None:
+        return DEFAULT_MISSED_GRACE_HOURS
+    if not isinstance(section, dict) or set(section) - {"missed_grace_hours"}:
+        raise ValueError("schedule: missed_grace_hours만 둘 수 있습니다")
+    hours = section.get("missed_grace_hours", DEFAULT_MISSED_GRACE_HOURS)
+    if isinstance(hours, bool) or not isinstance(hours, int) or not 0 <= hours <= MAX_MISSED_GRACE_HOURS:
+        raise ValueError(f"schedule.missed_grace_hours: 0 이상 {MAX_MISSED_GRACE_HOURS} 이하의 정수여야 합니다")
+    return hours
+
+
 def schedule_summary(runs: list[dict[str, Any]], now: datetime,
-                     periods: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+                     periods: list[dict[str, Any]] | None = None, *,
+                     grace_hours: int = DEFAULT_MISSED_GRACE_HOURS) -> dict[str, Any] | None:
     """예약 실행 누락과 지연. 시기마다 그 cron이 main에 들어간 시각(커밋 시각) 이후 예정 시각을 now까지 센다.
+
+    예약 실행이 없는 예정 시각은 now까지 grace_hours가 지났으면 누락(missed), 아니면 대기(pending)로 센다.
 
     시기 정보가 없으면 실행 기록에서 cron별 첫 예정 시각을 시기 시작으로 쓴다. 커밋 시각과 push 시각 사이가 길면
     push 전 예정 시각이 누락으로 잡힐 수 있다(git에는 push 시각이 없다). summary.since는 첫 예정 시각(집계 시작).
@@ -303,7 +329,10 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime,
     ordered = sorted(expected)
     first = ordered[0] if ordered else None
     observed = {_parse(run["scheduled_for"]) for run in scheduled}
-    missed = [slot for slot in ordered if slot not in observed]
+    grace = timedelta(hours=grace_hours)
+    unobserved = [slot for slot in ordered if slot not in observed]
+    pending = [slot for slot in unobserved if now - slot < grace]
+    missed = [slot for slot in unobserved if now - slot >= grace]
     delays = [run["delay_seconds"] for run in scheduled if isinstance(run.get("delay_seconds"), int)]
     window = [slot for slot in ordered if slot >= now - timedelta(days=SLOTS_DAYS)][-SLOTS_LIMIT:]
     upcoming = sorted(slot for cron in periods[-1]["crons"]
@@ -314,7 +343,10 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime,
         "since": _time(first),
         "expected": len(ordered),
         "observed": len(observed),
+        "pending": len(pending),
         "missed": len(missed),
+        "grace_hours": grace_hours,
+        "pending_slots": [_time(slot) for slot in pending],
         "missed_slots": [_time(slot) for slot in missed[-20:]],
         "average_delay_seconds": round(sum(delays) / len(delays)) if delays else None,
         "max_delay_seconds": max(delays) if delays else None,
@@ -324,7 +356,7 @@ def schedule_summary(runs: list[dict[str, Any]], now: datetime,
 
 
 def runs_document(runs: list[dict[str, Any]], now: datetime, *, periods: Any = None,
-                  history: Any = None) -> dict[str, Any]:
+                  history: Any = None, grace_hours: int = DEFAULT_MISSED_GRACE_HOURS) -> dict[str, Any]:
     """runs.json 전체. 실행은 시작 시각 순으로 최근 200회."""
     runs = sorted((run for run in runs if isinstance(run, dict)), key=lambda run: str(run.get("started_at") or ""))
     runs = runs[-RUNS_LIMIT:]
@@ -334,19 +366,21 @@ def runs_document(runs: list[dict[str, Any]], now: datetime, *, periods: Any = N
         "generated_at": _time(now),
         "history": history if isinstance(history, dict) else None,
         "schedule_periods": periods,
-        "schedule_summary": schedule_summary(runs, now, periods),
+        "schedule_summary": schedule_summary(runs, now, periods, grace_hours=grace_hours),
         "runs": runs,
     }
 
 
-def append_run(path: Path, record: RunRecord, *, now: datetime) -> dict[str, Any]:
+def append_run(path: Path, record: RunRecord, *, now: datetime,
+               grace_hours: int = DEFAULT_MISSED_GRACE_HOURS) -> dict[str, Any]:
     """runs.json에 한 줄 덧붙이고(최근 200회만) 예약 요약을 다시 계산한다. 시기별 cron과 출처는 그대로 둔다."""
     previous = _read_json(path)
     previous = previous if isinstance(previous, dict) else {}
     runs = [run for run in previous.get("runs", []) if isinstance(run, dict)] if isinstance(
         previous.get("runs"), list) else []
     runs.append(record.to_dict())
-    data = runs_document(runs, now, periods=previous.get("schedule_periods"), history=previous.get("history"))
+    data = runs_document(runs, now, periods=previous.get("schedule_periods"), history=previous.get("history"),
+                         grace_hours=grace_hours)
     _write_json(data, path)
     return data
 
