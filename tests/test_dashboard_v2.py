@@ -332,7 +332,7 @@ def test_scan_workflow_permissions_and_restore_step():
     scan, deploy = workflow["jobs"]["scan"], workflow["jobs"]["deploy"]
     assert scan["permissions"] == {"contents": "write", "actions": "read"}
     assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
-    assert deploy["needs"] == "scan" and deploy["continue-on-error"] is True and "dry_run" in deploy["if"]
+    assert deploy["needs"] == "scan" and "continue-on-error" not in deploy and "dry_run" in deploy["if"]
     names = [s.get("name") for s in scan["steps"]]
     history = scan["steps"][names.index("Update run history")]
     assert history["continue-on-error"] is True and "dry_run" in history["if"]
