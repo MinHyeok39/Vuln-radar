@@ -12,7 +12,7 @@ from vuln_radar.models import CpeMatch, VulnRecord
 from vuln_radar.notifier import SlackNotifier
 
 NOW = datetime(2026, 12, 11, 6, tzinfo=UTC)
-WEBHOOK = "https://hooks.slack.com/services/T000/B000/SECRETTOKEN"
+WEBHOOK = "https://example.invalid/services/T000/B000/SECRETTOKEN"  # 가짜 주소(.invalid는 실제로 연결되지 않음)
 
 CHROME = "CVE-2026-0001"   # NVD 수정분, CPE 범위 안 → 확정, CVSS 9.6 → 높음
 EXCHANGE = "CVE-2026-0002"  # NVD 수정분, 자산 버전 비교 불가 → 확인 필요, CVSS 7.5 → 보통(확인 필요는 알림 안 함)
