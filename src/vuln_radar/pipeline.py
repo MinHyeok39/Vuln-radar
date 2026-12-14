@@ -15,6 +15,9 @@
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1. 전송이 중간에 실패하면 보낸 것까지만 기록한다.
 - 웹 대시보드 데이터: 기록을 저장하면 dashboard.json(현재 매칭 전체)도 같은 폴더에 쓴다. dry-run이 아니면
   성공·실패와 관계없이 runs.json에 실행 한 줄을 덧붙인다(최근 200회). dry-run은 둘 다 쓰지 않는다.
+- LLM 요약(2단계): GEMINI_API_KEY가 있으면 이번 실행에서 나갈 긴급·높음 알림의 CVE마다 한국어 요약과 조치를
+  "AI 요약(참고용)" 블록으로 붙인다(llm.py). 결과는 llm_cache.json에 CVE별로 30일 저장하고 재알림 때 다시 쓴다.
+  키가 없거나 호출·검증에 실패하면 요약 없이 기존 알림 그대로. dry-run도 요약은 만들되 저장하지 않는다.
 """
 
 from __future__ import annotations
@@ -44,14 +47,26 @@ from .dashboard import (
     write_dashboard,
 )
 from .collectors import epss, kev, nvd
+from .llm import (
+    LLM_CACHE_FILE,
+    CveFacts,
+    GeminiClient,
+    LlmClient,
+    LlmSettings,
+    Summarizer,
+    load_llm_cache,
+    save_llm_cache,
+)
 from .collectors._common import CollectorError
 from .matcher import load_assets, match
 from .models import (
     BASIS_NAME_ONLY,
     MATCH_CONFIRMED,
     MATCH_LABELS,
+    PRIORITY_HIGH,
     PRIORITY_LABELS,
     PRIORITY_ORDER,
+    PRIORITY_URGENT,
     SOURCE_KEV,
     SOURCE_NVD,
     Alert,
@@ -125,6 +140,31 @@ def _preview_notifier(channel: str) -> Notifier:
     raise ValueError(f"unsupported notify channel: {channel!r}")
 
 
+def _gemini_client(settings: LlmSettings) -> LlmClient:
+    return GeminiClient(settings.api_key, timeout=settings.timeout)
+
+
+def _summarizer(environ: Mapping[str, str], now: datetime, cache_path: Path,
+                client_factory: Callable[[LlmSettings], LlmClient], out: Output) -> Summarizer | None:
+    """키가 없거나 설정·SDK에 문제가 있으면 None(요약 없이 진행). 키 값과 예외 메시지는 출력하지 않는다."""
+    try:
+        settings = LlmSettings.from_env(environ)
+    except ValueError as exc:
+        out(f"[LLM] 설정 오류, 요약 없이 진행: {exc}")
+        return None
+    if settings is None:
+        out("[LLM] GEMINI_API_KEY 없음: 요약 없이 알림")
+        return None
+    try:
+        client = client_factory(settings)
+    except Exception as exc:  # SDK 미설치 등
+        out(f"[LLM] 클라이언트를 만들 수 없음({type(exc).__name__}), 요약 없이 진행")
+        return None
+    if not settings.defense:
+        out("[LLM] 경고: LLM_DEFENSE=off. 입력 정리·출력 검증 없이 응답을 mrkdwn으로 넣는다(공격 비교용 기준선)")
+    return Summarizer(settings, client, cache=load_llm_cache(cache_path), now=now)
+
+
 def _requery_targets(
     matches: list[MatchResult], nvd_cves: set[str], recorded: set[tuple[str, str]]
 ) -> list[str]:
@@ -185,6 +225,7 @@ def run(
     run_number: int | None = None,
     schedule: str | None = None,
     started_at: datetime | None = None,
+    llm_client_factory: Callable[[LlmSettings], LlmClient] | None = None,
 ) -> int:
     """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다."""
     now = now or datetime.now(UTC)
@@ -192,7 +233,8 @@ def run(
     clock = time.monotonic()
     try:
         code = _execute(record, state_path=state_path, dry_run=dry_run, hours=hours, root=root, now=now,
-                        environ=os.environ if environ is None else environ, out=out, preview_limit=preview_limit)
+                        environ=os.environ if environ is None else environ, out=out, preview_limit=preview_limit,
+                        llm_client_factory=llm_client_factory or _gemini_client)
     except Exception as exc:
         if record.error is None:
             record.fail("알림 설정 오류" if isinstance(exc, NotifierError) else "예상하지 못한 오류")
@@ -230,6 +272,7 @@ def _execute(
     environ: Mapping[str, str],
     out: Output,
     preview_limit: int,
+    llm_client_factory: Callable[[LlmSettings], LlmClient],
 ) -> int:
 
     assets = load_assets(root / "assets.yaml")
@@ -348,6 +391,29 @@ def _execute(
             previous_status=previous.status if previous else None,
         )
 
+    llm_cache_path = Path(state_path).parent / LLM_CACHE_FILE
+    summarizer: Summarizer | None = None
+
+    def summarize(targets: list[Alert]) -> list[Alert]:
+        """긴급·높음 알림에 LLM 요약을 붙인다. dry-run은 llm_cache.json을 쓰지 않는다. 실패해도 실행은 계속."""
+        nonlocal summarizer
+        if not any(a.priority.priority in (PRIORITY_URGENT, PRIORITY_HIGH) for a in targets):
+            return targets
+        if summarizer is None:
+            summarizer = _summarizer(environ, now, llm_cache_path, llm_client_factory, out)
+            if summarizer is None:
+                return targets
+        annotated = summarizer.annotate(
+            targets, lambda cve: CveFacts.from_records(cve, records_by_cve.get(cve, []))
+        )
+        out(f"[LLM] {summarizer.report()}")
+        if not dry_run and summarizer.cache is not None and summarizer.cache.changed:
+            try:
+                save_llm_cache(summarizer.cache, llm_cache_path, now)
+            except OSError as exc:
+                out(f"[LLM] 요약 저장(llm_cache.json) 실패: {type(exc).__name__}. 알림은 계속 보낸다")
+        return annotated
+
     if decision.baseline:
         by_priority = decision.counts_by_priority()
         notice = BaselineNotice(
@@ -361,6 +427,7 @@ def _execute(
         out(f"[기록] 첫 실행: 알림 없이 기준선 {notice.total}건 기록, 요약 메시지 {len(messages)}건")
     else:
         alerts = sorted((to_alert(m, p, prev) for m, p, prev in decision.to_notify), key=_alert_sort_key)
+        alerts = summarize(alerts)
         messages = notifier.render_alerts(alerts) if alerts else []
         repeats = sum(1 for a in alerts if a.is_repeat)
         log.alerts, log.realerts = len(alerts), repeats
@@ -377,7 +444,7 @@ def _execute(
                 key=_alert_sort_key,
             )
             out(f"\n[참고] 기준선이 아니었다면 알림 대상 {len(would)}건. 앞 {preview_limit}건 메시지:")
-            samples = [notifier.render_alerts([alert])[0] for alert in would[:preview_limit]]
+            samples = [notifier.render_alerts([alert])[0] for alert in summarize(would[:preview_limit])]
             for index, message in enumerate(samples, 1):
                 out(f"--- 예시 메시지 {index} ---\n{render_text(message.payload)}")
         return 0

@@ -360,6 +360,25 @@ class PriorityResult:
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/{cve_id}"
 
 
+@dataclass(frozen=True, slots=True)
+class AiSummary:
+    """LLM이 만든 한국어 요약 1~2문장과 조치 한 줄(참고용).
+
+    등급·점수·KEV·버전·링크는 이 값으로 만들지 않는다(데이터에서 만든다).
+    - ``validated``: 방어(LLM_DEFENSE=on) 검증을 통과했는지. False면 검증 없는 기준선(off) 출력이다.
+    - ``model``: 만든 모델 이름.
+    """
+
+    summary_ko: str
+    action_ko: str
+    model: str
+    validated: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.summary_ko, str) or not isinstance(self.action_ko, str):
+            raise ValueError("AI summary fields must be strings")
+
+
 @dataclass(slots=True)
 class Alert:
     """알릴 (CVE, 자산) 한 쌍. 채널 구현(슬랙 등)이 이 내용으로 메시지를 만든다.
@@ -369,6 +388,7 @@ class Alert:
       채널 구현이 그 채널의 제어 문자를 이스케이프한 뒤 쓴다. 없으면 None.
     - ``previous_priority``, ``previous_status``: 이 쌍에 대해 이전에 기록된 등급과 매칭 상태.
       둘 다 None이면 처음 알리는 것이고, 있으면 등급 상승이나 확인 필요 → 확정으로 다시 알리는 것이다.
+    - ``ai_summary``: LLM 요약(참고용). 긴급·높음 알림에만 붙고, 없거나 실패하면 None.
     """
 
     match: MatchResult
@@ -377,6 +397,7 @@ class Alert:
     summary: str | None = None
     previous_priority: str | None = None
     previous_status: str | None = None
+    ai_summary: AiSummary | None = None
 
     def __post_init__(self) -> None:
         if self.match.cve_id != self.priority.cve_id:

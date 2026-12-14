@@ -29,6 +29,7 @@ from .models import (
     Alert,
     BaselineNotice,
 )
+from .llm import ai_block
 from .policy import CHANNEL_SLACK
 
 PRIORITY_EMOJI = {
@@ -239,6 +240,9 @@ class SlackNotifier(Notifier):
         yield from self._sections("\n".join(flags))
         if alert.summary:
             yield from self._plain_sections(escape_slack(alert.summary))
+        if alert.ai_summary is not None:
+            # LLM 요약은 이 블록에만 넣는다. 아래 등급·점수·KEV·버전·링크는 데이터에서 만든다.
+            yield ai_block(alert.ai_summary, escape_slack)
 
         asset_text = f"{asset.id}\n{asset.vendor} {asset.product} {asset.version}"
         if asset.eol:
