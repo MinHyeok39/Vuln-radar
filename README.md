@@ -18,6 +18,7 @@ src/vuln_radar/nvd_cache.py     KEV 이름 일치 건 NVD 재조회 결과 저�
 src/vuln_radar/notifier.py      알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
 src/vuln_radar/pipeline.py      실행 진입점(python -m vuln_radar)
 src/vuln_radar/dashboard.py     웹 대시보드 데이터(dashboard.json, runs.json), 예약 지연 계산
+src/vuln_radar/backfill.py      runs.json 초기값: 앞선 실행을 Actions 기록과 bot-state로 복원
 src/vuln_radar/llm.py           LLM(Gemini) 한국어 요약과 프롬프트 인젝션 방어(2단계)
 site/                           웹 대시보드(정적 HTML·바닐라 JS, GitHub Pages)
 assets.yaml                     가상 회사 자산 목록과 자산별 KEV·CNA·CPE 별칭(근거 CVE 포함)
@@ -80,7 +81,13 @@ LLM 보안 테스트(2단계 예정)다.
 - 데이터: 진입점이 기록을 저장할 때 bot-state에 `dashboard.json`(기록된 (CVE, 자산) 전체와 이번 실행 매칭)을,
   실행마다 `runs.json`(최근 200회, 예약 시각 대비 지연 포함)을 쓴다. dry-run은 쓰지 않는다.
   이번 실행에서 매칭되지 않은 기록(NVD 수정분에만 있던 CVE 등)은 직전 내용을 이어 쓰고 "이전 기록"으로 표시한다.
-- 배포: `scan.yml`의 deploy 작업이 `site/`와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
+  - 형식 version 2: 자산 `group`(endpoint/server/network, assets.yaml), dashboard.json `feeds`(KEV 건수,
+    NVD 조회 구간과 건수, 재조회 저장 건수), runs.json `runs[].confirmed`(확정 매칭 수)와
+    `schedule_summary.slots`(최근 30일 예약 시각)·`next_slot`(다음 예약 시각). 화면은 없는 필드를 "기록 없음"으로 보여 준다.
+  - runs.json 초기값: scan 작업이 실행 전에 runs.json보다 앞선 실행(#1~)을 Actions 실행 목록(`actions: read`)과
+    bot-state 커밋의 state.json으로 한 번 복원한다(`src/vuln_radar/backfill.py`). 수집 건수·재알림·메시지 수는 남아 있지
+    않아 비워 둔다. 기록 없이 성공한 수동 실행은 dry-run으로 보고 뺀다. 실패해도 스캔은 계속한다.
+- 배포: `scan.yml`의 deploy 작업이 `site/`(개발용 `site/data/sample` 제외)와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
   scan이 실패하면 건너뛴다. Pages를 켜기 전에는 deploy가 실패하지만 실행 전체는 실패로 표시하지 않는다.
   Pages 켜기: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.
 - 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그로 외부·인라인

@@ -224,6 +224,9 @@ class AssetAlias:
         _require_text(self.evidence, "alias evidence")
 
 
+ASSET_GROUPS = ("endpoint", "server", "network")
+
+
 @dataclass(slots=True)
 class Asset:
     """assets.yaml의 자산 하나. vendor/product는 KEV 표기를 기준으로 적는다.
@@ -231,6 +234,7 @@ class Asset:
     ``version``은 자산에 설치된 버전 문자열 그대로다("7.2.5", "2019 CU13", "9.3p1" 등).
     비교할 수 있는지는 matcher가 판단한다.
     ``eol``이 True면 벤더 지원이 끝난 버전이다. 알림에 "지원 종료 버전"을 붙인다.
+    ``group``은 대시보드 묶음(endpoint 임직원 PC·도구, server 서버, network 네트워크 장비). 없으면 None.
     """
 
     id: str
@@ -240,12 +244,15 @@ class Asset:
     purpose: str | None = None
     aliases: list[AssetAlias] = field(default_factory=list)
     eol: bool = False
+    group: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "vendor", "product", "version"):
             _require_text(getattr(self, name), f"asset {name}")
         if not isinstance(self.eol, bool):
             raise ValueError("asset eol must be true or false")
+        if self.group is not None and self.group not in ASSET_GROUPS:
+            raise ValueError(f"asset group must be one of {', '.join(ASSET_GROUPS)}")
 
     def names(self) -> list[tuple[str, str]]:
         """이 자산을 가리키는 (vendor, product) 표기 전부. 자기 표기가 맨 앞이다. 정규화 전 값이다."""
