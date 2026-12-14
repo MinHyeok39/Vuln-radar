@@ -13,6 +13,8 @@
 - --dry-run이면 알림을 보내지 않고 기록도 쓰지 않는다. 보낼 메시지만 출력한다.
 - 비밀값은 환경변수로만 읽는다: SLACK_WEBHOOK_URL(알림), NVD_API_KEY(있으면 NVD에 사용). 값은 출력하지 않는다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1. 전송이 중간에 실패하면 보낸 것까지만 기록한다.
+- 웹 대시보드 데이터: 기록을 저장하면 dashboard.json(현재 매칭 전체)도 같은 폴더에 쓴다. dry-run이 아니면
+  성공·실패와 관계없이 runs.json에 실행 한 줄을 덧붙인다(최근 200회). dry-run은 둘 다 쓰지 않는다.
 """
 
 from __future__ import annotations
@@ -22,12 +24,25 @@ import dataclasses
 import logging
 import os
 import sys
+import time
 from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from . import scorer
+from .dashboard import (
+    DASHBOARD_FILE,
+    RESULT_SUCCESS,
+    RUNS_FILE,
+    TRIGGER_LOCAL,
+    TRIGGERS,
+    DashboardInput,
+    RunRecord,
+    append_run,
+    load_previous_items,
+    write_dashboard,
+)
 from .collectors import epss, kev, nvd
 from .collectors._common import CollectorError
 from .matcher import load_assets, match
@@ -166,9 +181,56 @@ def run(
     environ: Mapping[str, str] | None = None,
     out: Output = print,
     preview_limit: int = 2,
+    trigger: str = TRIGGER_LOCAL,
+    run_number: int | None = None,
+    schedule: str | None = None,
+    started_at: datetime | None = None,
 ) -> int:
+    """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다."""
     now = now or datetime.now(UTC)
-    environ = os.environ if environ is None else environ
+    record = RunRecord(started_at=started_at or now, trigger=trigger, number=run_number, schedule=schedule)
+    clock = time.monotonic()
+    try:
+        code = _execute(record, state_path=state_path, dry_run=dry_run, hours=hours, root=root, now=now,
+                        environ=os.environ if environ is None else environ, out=out, preview_limit=preview_limit)
+    except Exception as exc:
+        if record.error is None:
+            record.fail("알림 설정 오류" if isinstance(exc, NotifierError) else "예상하지 못한 오류")
+        _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out)
+        raise
+    if code == 0:
+        record.result, record.error = RESULT_SUCCESS, None
+    elif record.error is None:
+        record.fail("실패")
+    return 1 if _finish_run(record, state_path, dry_run=dry_run, now=now, clock=clock, out=out) else code
+
+
+def _finish_run(record: RunRecord, state_path: Path, *, dry_run: bool, now: datetime, clock: float,
+                out: Output) -> bool:
+    """runs.json에 기록한다. 쓰기에 실패하면 True."""
+    if dry_run:
+        return False
+    record.finished_at = now + timedelta(seconds=time.monotonic() - clock)
+    try:
+        append_run(Path(state_path).parent / RUNS_FILE, record, now=record.finished_at)
+    except OSError as exc:
+        out(f"실행 기록(runs.json) 저장 실패: {type(exc).__name__}")
+        return True
+    return False
+
+
+def _execute(
+    log: RunRecord,
+    *,
+    state_path: Path,
+    dry_run: bool,
+    hours: int,
+    root: Path,
+    now: datetime,
+    environ: Mapping[str, str],
+    out: Output,
+    preview_limit: int,
+) -> int:
 
     assets = load_assets(root / "assets.yaml")
     assets_by_id = {asset.id: asset for asset in assets}
@@ -181,6 +243,7 @@ def run(
         cache = load_cache(cache_path)
     except (StateError, CacheError) as exc:
         out(f"기록 파일을 읽을 수 없음: {exc}")
+        log.fail("기록 파일 오류")
         return 1
     notifier = _preview_notifier(policy.channel) if dry_run else create_notifier(policy.channel, environ=environ)
 
@@ -191,7 +254,9 @@ def run(
         nvd_records = nvd.collect(since=nvd_start, now=now)
     except CollectorError as exc:
         out(f"수집 실패: {exc}")
+        log.fail("수집 실패")
         return 1
+    log.kev, log.nvd, log.requeried = len(kev_records), len(nvd_records), 0
     key_state = "API 키 사용" if environ.get("NVD_API_KEY") else "API 키 없음"
     out(f"[수집] KEV 카탈로그 {len(kev_records)}건, NVD 수정분 {len(nvd_records)}건 "
         f"({nvd_start:%Y-%m-%d %H:%M}Z~{now.astimezone(UTC):%Y-%m-%d %H:%M}Z, {nvd_basis}; {key_state})")
@@ -214,19 +279,23 @@ def run(
     if fetch:
         out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건 중 새 조합 {len(targets)}건, "
             f"저장 결과가 없거나 {cache_days}일 지난 {len(fetch)}건을 NVD에서 CVE ID로 조회")
+        log.requeried = len(fetch)
         try:
             _fetch_into_cache(fetch, cache, cache_path, now=now, persist=not dry_run)
         except CollectorError as exc:
             out(f"NVD 재조회 실패: {exc}")
+            log.fail("NVD 재조회 실패")
             return 1
         except OSError as exc:
             out(f"재조회 결과 저장 실패: {type(exc).__name__}")
+            log.fail("재조회 결과 저장 실패")
             return 1
     if window_hits and not dry_run:
         try:
             save_cache(cache, cache_path)
         except OSError as exc:
             out(f"재조회 결과 저장 실패: {type(exc).__name__}")
+            log.fail("재조회 결과 저장 실패")
             return 1
     extra = [record for cve in name_only if (record := cache.record(cve)) is not None]
     if name_only:
@@ -251,6 +320,7 @@ def run(
         records += epss.collect(matched_cves)
     except CollectorError as exc:
         out(f"EPSS 수집 실패: {exc}")
+        log.fail("EPSS 수집 실패")
         return 1
     priorities = scorer.score(records, scoring, now=now)
     pairs: list[tuple[MatchResult, PriorityResult]] = [(m, priorities[m.cve_id]) for m in matches]
@@ -263,6 +333,9 @@ def run(
 
     # 4. 중복 기록과 비교.
     decision = plan(state, pairs, policy.should_notify)
+    log.matches = len(decision.pairs)
+    log.new_matches = sum(1 for m, _ in decision.pairs if state is None or (m.cve_id, m.asset_id) not in state.entries)
+    log.baseline = decision.baseline
     records_by_cve: dict[str, list[VulnRecord]] = {}
     for record in records:
         records_by_cve.setdefault(record.cve_id, []).append(record)
@@ -284,11 +357,13 @@ def run(
         )
         messages = notifier.render_baseline(notice)
         alerts: list[Alert] = []
+        log.alerts = log.realerts = 0
         out(f"[기록] 첫 실행: 알림 없이 기준선 {notice.total}건 기록, 요약 메시지 {len(messages)}건")
     else:
         alerts = sorted((to_alert(m, p, prev) for m, p, prev in decision.to_notify), key=_alert_sort_key)
         messages = notifier.render_alerts(alerts) if alerts else []
         repeats = sum(1 for a in alerts if a.is_repeat)
+        log.alerts, log.realerts = len(alerts), repeats
         out(f"[알림] 대상 {len(alerts)}건(새 매칭 {len(alerts) - repeats}, 재알림 {repeats}), 메시지 {len(messages)}건")
 
     if dry_run:
@@ -309,13 +384,17 @@ def run(
 
     # 5. 전송, 6. 기록 저장.
     report = notifier.deliver(messages)
+    log.messages_sent = report.sent_messages
     if decision.baseline:
         if report.error is not None:
             out(f"기준선 요약 전송 실패({report.error}). 기록을 쓰지 않고 다음 실행에서 다시 기준선을 잡는다.")
+            log.alerts_sent = 0
+            log.fail("전송 실패")
             return 1
         delivered: set[tuple[str, str]] = set()
     else:
         delivered = set(report.delivered_keys)
+    log.alerts_sent = len(delivered)
     # 전송이 실패하면 수집 시각을 올리지 않는다. 다음 실행이 같은 수정분을 다시 보고 못 보낸 알림을 다시 만든다.
     # (필드가 없던 이전 기록은 updated_at을 기준으로 썼으므로, 그 값을 명시적으로 남긴다)
     previous_collected = None if state is None else (state.nvd_collected_at or state.updated_at)
@@ -327,12 +406,42 @@ def run(
         save_state(new_state, state_path)
     except OSError as exc:
         out(f"기록 저장 실패: {type(exc).__name__}")
+        log.fail("기록 저장 실패")
         return 1
     out(f"[전송] 메시지 {report.sent_messages}/{len(messages)}건, 알림 {len(delivered)}/{len(alerts)}건 기록")
+
+    dashboard_path = Path(state_path).parent / DASHBOARD_FILE
+    try:
+        dashboard = write_dashboard(DashboardInput(
+            now=now,
+            assets=assets,
+            rules={p: [s for s in MATCH_LABELS if policy.should_notify(p, s)] for p in PRIORITY_ORDER},
+            unscored_max_age_days=scoring.unscored_max_age_days,
+            pairs=list(decision.pairs),
+            titles={cve: _summary(records_by_cve.get(cve, [])) for cve in matched_cves},
+            state=new_state,
+            previous_items=load_previous_items(dashboard_path),
+        ), dashboard_path)
+    except OSError as exc:
+        out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")
+        log.fail("대시보드 데이터 저장 실패")
+        return 1
+    out(f"[대시보드] dashboard.json 항목 {len(dashboard['items'])}건(이번 실행 매칭 {len(decision.pairs)}건)")
+
     if report.error is not None:
         out(f"전송 실패: {report.error}")
+        log.fail("전송 실패")
         return 1
     return 0
+
+
+def _utc_time(text: str) -> datetime | None:
+    if not text:
+        return None
+    value = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    if value.utcoffset() is None:
+        raise argparse.ArgumentTypeError("시간대가 있는 ISO 8601 시각이어야 합니다")
+    return value.astimezone(UTC)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -342,12 +451,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hours", type=int, default=DEFAULT_HOURS,
                         help="기록에 마지막 NVD 수집 시각이 없을 때의 조회 범위(최근 N시간 수정분)")
     parser.add_argument("--preview", type=int, default=2, help="dry-run 첫 실행에서 보여 줄 예시 메시지 수")
+    parser.add_argument("--trigger", choices=TRIGGERS, default=TRIGGER_LOCAL,
+                        help="실행 방식(runs.json 기록용): schedule=예약, manual=수동, local=로컬")
+    parser.add_argument("--run-number", type=int, default=None, help="GitHub Actions 실행 번호(runs.json 기록용)")
+    parser.add_argument("--schedule", default=None, help="예약 실행의 cron(github.event.schedule). 지연 계산에 쓴다")
+    parser.add_argument("--started-at", type=_utc_time, default=None, help="실행 시작 시각(ISO 8601, UTC)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
     try:
-        return run(state_path=args.state, dry_run=args.dry_run, hours=args.hours, preview_limit=args.preview)
+        return run(state_path=args.state, dry_run=args.dry_run, hours=args.hours, preview_limit=args.preview,
+                   trigger=args.trigger, run_number=args.run_number, schedule=args.schedule or None,
+                   started_at=args.started_at)
     except NotifierError as exc:
         print(f"알림 설정 오류: {exc}")
         return 1

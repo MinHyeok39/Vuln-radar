@@ -17,6 +17,8 @@ src/vuln_radar/state.py         중복 알림 기록: (CVE, 자산)별 최고 �
 src/vuln_radar/nvd_cache.py     KEV 이름 일치 건 NVD 재조회 결과 저장(CVE별, 30일)
 src/vuln_radar/notifier.py      알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
 src/vuln_radar/pipeline.py      실행 진입점(python -m vuln_radar)
+src/vuln_radar/dashboard.py     웹 대시보드 데이터(dashboard.json, runs.json), 예약 지연 계산
+site/                           웹 대시보드(정적 HTML·바닐라 JS, GitHub Pages)
 assets.yaml                     가상 회사 자산 목록과 자산별 KEV·CNA·CPE 별칭(근거 CVE 포함)
 config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙, 재조회 결과 보관 기간
 .github/workflows/scan.yml      정기 실행. 알림 기록 state.json과 재조회 결과 nvd_cache.json은 bot-state 브랜치
@@ -62,3 +64,20 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
   NVD API 키가 없으면 첫 실행의 재조회(약 375건)에 40분쯤 걸린다. 첫 실행은 수동 실행(시간 제한 90분)으로 한다.
 - Actions 시간 제한: 정기 실행 30분, 수동 실행 90분. 스캔 단계는 5분 먼저 끊고, 그때까지의 결과는 bot-state에 저장한다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1(Actions에서 빨간색). 전송이 중간에 실패하면 보낸 것까지만 기록한다.
+
+## 웹 대시보드
+
+`site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`을 읽어 그린다. 외부 CDN·라이브러리 없이
+바닐라 JS로 만들었고, 다크 테마·한국어·한국 시간으로 표시한다. 탭은 개요 / 취약점 목록 / 실행 기록 /
+LLM 보안 테스트(2단계 예정)다.
+
+- 데이터: 진입점이 기록을 저장할 때 bot-state에 `dashboard.json`(기록된 (CVE, 자산) 전체와 이번 실행 매칭)을,
+  실행마다 `runs.json`(최근 200회, 예약 시각 대비 지연 포함)을 쓴다. dry-run은 쓰지 않는다.
+  이번 실행에서 매칭되지 않은 기록(NVD 수정분에만 있던 CVE 등)은 직전 내용을 이어 쓰고 "이전 기록"으로 표시한다.
+- 배포: `scan.yml`의 deploy 작업이 `site/`와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
+  scan이 실패하면 건너뛴다. Pages를 켜기 전에는 deploy가 실패하지만 실행 전체는 실패로 표시하지 않는다.
+  Pages 켜기: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.
+- 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그로 외부·인라인
+  스크립트를 막고, 링크는 CVE ID 형식을 확인한 nvd.nist.gov 주소만 만든다.
+- 로컬에서 보기: `site/`를 복사한 폴더에 `data/`로 두 JSON을 넣고 `python -m http.server --bind 127.0.0.1`로 연다
+  (file://로 열면 fetch가 막힌다).

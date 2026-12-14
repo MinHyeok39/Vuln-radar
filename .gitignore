@@ -169,8 +169,7 @@ conda-meta/
 # Rope project settings
 .ropeproject
 
-# mkdocs/Zensical documentation
-/site
+# mkdocs/Zensical documentation: 이 저장소는 site/를 웹 대시보드로 쓰므로 무시하지 않는다
 
 # mypy
 .mypy_cache/
@@ -224,3 +223,5 @@ __marimo__/
 
 # vuln-radar: Actions가 bot-state 브랜치를 꺼내 두는 폴더
 .bot-state/
+# 대시보드 데이터는 bot-state에만 둔다(로컬 미리보기용 복사본 커밋 방지)
+site/data/

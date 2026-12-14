@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>vuln-radar 대시보드</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>vuln-radar</h1>
+    <p class="sub">가상 회사 자산 취약점 감시 대시보드</p>
+  </div>
+  <p class="meta" id="meta" aria-live="polite">데이터를 불러오는 중…</p>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="화면 선택">
+  <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" data-tab="overview">개요</button>
+  <button type="button" role="tab" id="tab-vulns" aria-controls="panel-vulns" data-tab="vulns">취약점 목록</button>
+  <button type="button" role="tab" id="tab-runs" aria-controls="panel-runs" data-tab="runs">실행 기록</button>
+  <button type="button" role="tab" id="tab-llm" aria-controls="panel-llm" data-tab="llm">LLM 보안 테스트</button>
+</nav>
+
+<main>
+  <section id="panel-overview" class="panel" role="tabpanel" aria-labelledby="tab-overview">
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2>자산 × 우선순위</h2>
+      <p class="hint">칸의 숫자는 (CVE, 자산) 매칭 수. 긴급 칸의 괄호는 그중 확정. 칸을 누르면 취약점 목록으로 이동한다.</p>
+      <div class="table-wrap"><table class="heatmap" id="heatmap"></table></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>우선순위 분포</h2>
+        <div class="legend"><span class="key solid">확정</span><span class="key light">확인 필요</span></div>
+        <div id="dist"></div>
+      </div>
+      <div class="card">
+        <h2>일별 신규 매칭·알림 <small>(최근 14일, 기준선 제외)</small></h2>
+        <div class="legend"><span class="key new">신규 매칭</span><span class="key alert">알림</span></div>
+        <div class="table-wrap"><div class="daily" id="daily"></div></div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>예약 실행</h2>
+        <div id="schedule"></div>
+        <h3>최근 실행</h3>
+        <div class="table-wrap"><table class="list" id="recent-runs"></table></div>
+      </div>
+      <div class="card">
+        <h2>알림 규칙</h2>
+        <div class="table-wrap"><table class="list" id="rules"></table></div>
+        <p class="hint" id="rules-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-vulns" class="panel" role="tabpanel" aria-labelledby="tab-vulns" hidden>
+    <div class="card filters">
+      <label>우선순위
+        <select id="f-priority"></select>
+      </label>
+      <label>자산
+        <select id="f-asset"></select>
+      </label>
+      <label class="search">CVE 검색
+        <input id="f-search" type="search" placeholder="CVE-2026-1234 또는 제목" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="check"><input id="f-hide-review" type="checkbox"> 확인 필요 숨기기</label>
+      <p class="count" id="f-count"></p>
+    </div>
+    <div class="card">
+      <div class="table-wrap"><table class="list vulns" id="vulns"></table></div>
+    </div>
+  </section>
+
+  <section id="panel-runs" class="panel" role="tabpanel" aria-labelledby="tab-runs" hidden>
+    <div class="card">
+      <h2>실행 기록 <small>(최근 200회, 최신순)</small></h2>
+      <div class="table-wrap"><table class="list runs" id="runs"></table></div>
+    </div>
+  </section>
+
+  <section id="panel-llm" class="panel" role="tabpanel" aria-labelledby="tab-llm" hidden>
+    <div class="card planned">
+      <span class="badge planned-badge">2단계 예정</span>
+      <h2>LLM 보안 테스트</h2>
+      <p>아직 만들지 않았다. 2단계에서 추가할 예정이다.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  데이터: CISA KEV · NVD · FIRST EPSS. 시각은 모두 한국 시간(KST). 자산은 가상 회사의 테스트용 목록이다.
+</footer>
+</body>
+</html>

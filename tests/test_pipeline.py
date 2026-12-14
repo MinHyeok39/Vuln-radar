@@ -210,7 +210,8 @@ def test_collector_failure_sends_and_writes_nothing(tmp_path, world, slack):
     lines = []
     assert _run(tmp_path, lines) == 1
     assert slack.payloads == []
-    assert not (tmp_path / "state").exists()
+    # 알림 기록·대시보드는 쓰지 않고 실행 기록(runs.json)에만 실패를 남긴다
+    assert sorted(path.name for path in (tmp_path / "state").iterdir()) == ["runs.json"]
     assert any("수집 실패" in line for line in lines)
 
 
