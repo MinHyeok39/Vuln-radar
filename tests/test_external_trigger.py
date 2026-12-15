@@ -176,9 +176,9 @@ def test_workflow_inputs_and_env_only_passing():
 
 def test_external_runs_get_the_scheduled_time_limit():
     job = WORKFLOW["jobs"]["scan"]["timeout-minutes"]
-    assert _evaluate(job, "workflow_dispatch", "external") == 30
-    assert _evaluate(job, "workflow_dispatch", "manual") == 90
-    assert _evaluate(job, "schedule") == 30
+    assert _evaluate(job, "workflow_dispatch", "external") == 35
+    assert _evaluate(job, "workflow_dispatch", "manual") == 95
+    assert _evaluate(job, "schedule") == 35
 
 
 # ---------------------------------------------------------------- 같은 예정 시각 중복
