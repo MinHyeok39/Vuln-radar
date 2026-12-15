@@ -274,7 +274,7 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
 - 대시보드: 스캔 때 `llm_cache.json`에서 `dashboard.json` `ai_summaries`(CVE별 요약·조치·모델·생성 시각)로 옮겨 취약점
   상세에 표시. items에 있는 CVE만, 새 LLM 호출 없음
   - 옮길 때 슬랙과 같은 출력 검사(제어 문법·링크·제어 문자·한국어·길이 200/100자)와 30일 만료를 다시 적용
-  - 화면은 textContent로만 넣고 요약 200자·조치 100자·모델 60자에서 자름. 요약이 없으면 "요약 없음(긴급·높음 알림만 요약)"
+  - 화면은 textContent로만 넣고 요약 200자·조치 100자·모델 60자에서 자름. 요약이 없으면 "요약 없음(알림을 보낸 긴급·높음만 요약)"
   - `PUBLISH_MODE=off`면 dashboard.json을 쓰지 않으므로 바뀌는 것 없음
 
 - 대상: 이번 실행에서 실제로 나갈 긴급·높음 알림의 CVE(같은 CVE는 한 번). 모델에는 공개 CVE 필드만 보낸다

@@ -62,7 +62,7 @@ def test_cached_summaries_are_carried_for_cves_in_items_only(tmp_path, world, sl
 
 def test_missing_cache_gives_empty_summaries(tmp_path, world, slack):
     assert _run(tmp_path, [], llm_client_factory=_no_llm) == 0
-    assert _board(tmp_path)["ai_summaries"] == {}  # 화면은 "요약 없음(긴급·높음 알림만 요약)"
+    assert _board(tmp_path)["ai_summaries"] == {}  # 화면은 "요약 없음(알림을 보낸 긴급·높음만 요약)"
 
 
 def test_publish_off_writes_no_dashboard_even_with_summaries(tmp_path, world, slack):
@@ -110,7 +110,7 @@ def test_model_name_is_cleaned_and_capped():
 
 def test_page_renders_summary_as_text_with_caps_and_missing_message():
     body = APP[APP.index("function aiText"):APP.index("// 비교에 쓴 버전이")]
-    assert "요약 없음(긴급·높음 알림만 요약)" in body
+    assert "요약 없음(알림을 보낸 긴급·높음만 요약)" in body
     assert "AI 요약(참고용)" in body and "대시보드 연결 전" not in APP
     assert "const AI_MAX = { summary: 200, action: 100, model: 60 };" in APP
     assert (SUMMARY_MAX_CHARS, ACTION_MAX_CHARS) == (200, 100)
