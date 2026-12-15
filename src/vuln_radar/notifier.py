@@ -30,6 +30,8 @@ from .models import (
     EXCLUDE_LABELS,
     Alert,
     BaselineNotice,
+    DISCOVERY_DISTRO,
+    DOWNGRADE_LABELS,
     RulesChangeNotice,
     RunHeader,
     RunInfo,
@@ -197,6 +199,14 @@ def compared_suffix(display: str | None, compared: str | None) -> str:
     return f" (비교 버전 {_code(compared)})"
 
 
+def discovered_suffix(asset) -> str:
+    """자동 확인으로 읽은 버전이면 " (자동 확인)", 배포판 패키지 배너면 " (자동 확인 · 배포판 패키지)". 아니면 빈 문자열."""
+    discovery = getattr(asset, "discovery", None)
+    if discovery is None or not discovery.found:
+        return ""
+    return " (자동 확인 · 배포판 패키지)" if discovery.status == DISCOVERY_DISTRO else " (자동 확인)"
+
+
 def _plain_mrkdwn(text: str) -> str:
     if not _MRKDWN_SPECIAL.search(text):
         return escape_slack(text)
@@ -319,7 +329,10 @@ class SlackNotifier(Notifier):
         yield _header(escape_slack(f"{emoji} {label} | {match.cve_id} | {asset.id}"), self._block_budget)
 
         flags = []
-        if match.status == MATCH_REVIEW:
+        if match.downgraded:
+            flags.append(":warning: *확인 필요* - " + escape_slack(DOWNGRADE_LABELS[match.downgraded])
+                         + ": 버전 범위 안이지만 배포판이 수정을 백포트했을 수 있습니다. 직접 확인하세요.")
+        elif match.status == MATCH_REVIEW:
             flags.append(":warning: *확인 필요* - 버전을 비교할 수 없어 이름만 일치했습니다. 직접 확인하세요.")
         if asset.eol:
             flags.append(":no_entry: *지원 종료 버전*")
@@ -337,6 +350,7 @@ class SlackNotifier(Notifier):
 
         asset_text = _Escaped(escape_slack(f"{asset.id}\n{asset.vendor} {asset.product} {asset.version}")
                               + compared_suffix(asset.version, match.compared_version)
+                              + discovered_suffix(asset)
                               + (" (지원 종료)" if asset.eol else ""))
         epss = f"{priority.epss_score:.3f}" if priority.epss_score is not None else "없음"
         cvss = f"{priority.cvss_score:.1f}" if priority.cvss_score is not None else "없음"

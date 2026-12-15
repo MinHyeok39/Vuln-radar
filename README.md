@@ -144,6 +144,36 @@ GitHub 예약 실행(`schedule`, cron `17 */3 * * *`)이 늦거나 빠지는 때
 - 토큰 보관: Apps Script의 스크립트 속성(프로젝트 설정 → 스크립트 속성)에만 둔다. 코드·시트·로그·이 저장소에는
   넣지 않고, 요청 실패 로그에도 응답 본문이나 헤더를 그대로 남기지 않는다.
 
+## 실물 자산과 버전 자동 확인
+
+web-01·ssh-01은 실제 컨테이너(`demo/compose.yaml`)를 두고, 스캔이 서비스 배너에서 버전을 읽어 그 실행의 매칭에 쓴다.
+나머지 자산은 assets.yaml에 적은 선언값(가상) 그대로다.
+
+- 컨테이너: web은 공식 `httpd:2.4.58`(digest 고정), ssh는 OpenSSH 9.3p1 업스트림 소스를 sha256으로 검증해 빌드한
+  이미지(`demo/ssh/Dockerfile`)다. 둘 다 `127.0.0.1`(8080, 2222)에만 묶고, ssh는 모든 인증을 꺼서 로그인 계정이 없다.
+  배포판 패키지는 보안 수정을 버전을 올리지 않고 백포트해서 배너와 실제 패치 수준이 다를 수 있어 쓰지 않았다.
+- 설정: 자산의 선택 항목 `discover`. 회사 서버 주소를 넣으면 같은 방식으로 동작한다.
+  `{type: http_server_header, url: http://127.0.0.1:8080/}`(HEAD 요청의 Server 헤더),
+  `{type: ssh_banner, host: 127.0.0.1, port: 2222}`(SSH 식별 문자열 한 줄, 로그인하지 않음). 표준 라이브러리, 5초 제한.
+- 결과: 성공하면 읽은 버전으로 매칭하고 선언값은 기록으로 남긴다. 접속 불가·형식 불명·배너 제품이 자산 이름과 다름이면
+  선언값으로 계속하고 경고 한 줄만 남긴다(스캔은 멈추지 않는다). 배너에 배포판 접미사(`OpenSSH_9.3p1 Ubuntu-…`,
+  `Apache/2.4.58 (Ubuntu)`)가 있으면 출처를 "배포판 패키지"로 표시하고 그 자산의 확정은 확인 필요로 낮춘다(백포트 가능성).
+- 배너는 외부 입력이다: 읽는 양과 길이를 제한하고 제어 문자를 지운 뒤 정규식으로 버전만 뽑는다. 슬랙은 이스케이프,
+  대시보드는 textContent로만 보이고 LLM에는 보내지 않는다. 기록은 dashboard.json `assets[].discovery`
+  (`method`, `target`, `status`, `checked_at`, `declared_version`, `version`, `product`, `banner`, `detail`).
+- 표시: 대시보드 자산 화면 버전 칸에 "버전 출처: 자동 확인(배너) · 시각 · 선언값 2.4.58" 또는 "선언(가상)",
+  슬랙 '자산' 칸에 "(자동 확인)".
+- Actions: scan 단계 전에 `docker compose -f demo/compose.yaml up -d --build --wait`, 끝나면 항상 `down`.
+
+로컬 시연(Docker 필요, 저장소 루트에서):
+
+```bash
+docker compose -f demo/compose.yaml up -d --build --wait     # web 127.0.0.1:8080, ssh 127.0.0.1:2222
+curl -sI http://127.0.0.1:8080/ | grep -i '^server'           # Server: Apache/2.4.58 (Unix)
+PYTHONPATH=src python -m vuln_radar --state /tmp/vr/state.json --dry-run   # [자동 확인] web-01·ssh-01 줄 확인
+docker compose -f demo/compose.yaml down
+```
+
 ## 웹 대시보드
 
 `site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`(bot-state), `results/llm-security.json`(저장소에 커밋한

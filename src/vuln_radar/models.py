@@ -228,6 +228,101 @@ class AssetAlias:
 
 
 ASSET_GROUPS = ("endpoint", "server", "network")
+
+DISCOVER_HTTP = "http_server_header"  # HTTP 응답 Server 헤더(예: Apache/2.4.58 (Unix))
+DISCOVER_SSH = "ssh_banner"           # SSH 식별 문자열(예: SSH-2.0-OpenSSH_9.3p1)
+DISCOVER_TYPES = (DISCOVER_HTTP, DISCOVER_SSH)
+DISCOVERY_OK = "ok"                    # 배너에서 버전을 읽었다(업스트림 표기)
+DISCOVERY_DISTRO = "distro"            # 읽었지만 배포판 패키지 표기다(백포트 가능성 → 확정을 확인 필요로 낮춘다)
+DISCOVERY_UNREACHABLE = "unreachable"  # 접속 불가·시간 초과
+DISCOVERY_UNPARSED = "unparsed"        # 배너 형식을 모름
+DISCOVERY_MISMATCH = "mismatch"        # 배너의 제품이 이 자산 이름과 다름
+DISCOVERY_STATUSES = (DISCOVERY_OK, DISCOVERY_DISTRO, DISCOVERY_UNREACHABLE, DISCOVERY_UNPARSED, DISCOVERY_MISMATCH)
+_HOST = re.compile(r"[A-Za-z0-9.:\[\]_-]{1,253}")
+
+
+@dataclass(frozen=True, slots=True)
+class DiscoverSpec:
+    """assets.yaml ``discover``: 실제 서비스에서 버전을 읽는 방법. 회사가 자기 서버 주소를 넣으면 같은 방식으로 동작한다.
+
+    - ``http_server_header``: ``url``(http:// 또는 https://, 계정 정보 없이)에 HEAD 요청을 보내 Server 헤더를 읽는다.
+    - ``ssh_banner``: ``host``·``port``(기본 22)에 접속해 서버 식별 문자열 한 줄만 읽는다(로그인하지 않는다).
+    """
+
+    type: str
+    url: str | None = None
+    host: str | None = None
+    port: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.type not in DISCOVER_TYPES:
+            raise ValueError(f"discover type must be one of {', '.join(DISCOVER_TYPES)}")
+        if self.type == DISCOVER_HTTP:
+            if self.host is not None or self.port is not None:
+                raise ValueError("discover http_server_header takes url only")
+            if not isinstance(self.url, str) or not re.fullmatch(r"https?://[^\s@/?#]{1,253}(?:[/?][^\s]{0,200})?", self.url):
+                raise ValueError("discover url must be http(s)://host[:port]/path without credentials or spaces")
+        else:
+            if self.url is not None:
+                raise ValueError("discover ssh_banner takes host and port only")
+            if not isinstance(self.host, str) or not _HOST.fullmatch(self.host):
+                raise ValueError("discover host must be a host name or IP address")
+            port = 22 if self.port is None else self.port
+            if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+                raise ValueError("discover port must be 1-65535")
+            object.__setattr__(self, "port", port)
+
+    @classmethod
+    def from_dict(cls, value: Any) -> DiscoverSpec:
+        if not isinstance(value, dict):
+            raise ValueError("discover must be a mapping")
+        unknown = set(value) - {"type", "url", "host", "port"}
+        if unknown:
+            raise ValueError(f"discover: unknown keys {', '.join(sorted(map(str, unknown)))}")
+        return cls(**value)
+
+    def target(self) -> str:
+        """기록·로그용 대상 표기(url 또는 host:port)."""
+        return self.url if self.type == DISCOVER_HTTP else f"{self.host}:{self.port}"
+
+
+@dataclass(frozen=True, slots=True)
+class Discovery:
+    """자동 확인 한 번의 결과. 실행 중에만 Asset.discovery에 붙고, dashboard.json assets[].discovery로 남는다.
+
+    - ``declared``: assets.yaml에 적은 선언값(version). 자동 확인이 성공하면 매칭은 ``version``을 쓰고 이 값은 기록으로만 남긴다.
+    - ``banner``: 정리한 배너(길이 제한·제어 문자 제거). 외부 입력이라 화면에는 이스케이프·textContent로만 보이고 LLM에는
+      보내지 않는다.
+    - ``detail``: 실패 이유 등 짧은 설명(예외 이름 정도. 원문 메시지는 넣지 않는다).
+    """
+
+    method: str
+    target: str
+    status: str
+    checked_at: datetime
+    declared: str
+    version: str | None = None
+    product: str | None = None
+    banner: str | None = None
+    detail: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.method not in DISCOVER_TYPES:
+            raise ValueError(f"unknown discover method: {self.method!r}")
+        if self.status not in DISCOVERY_STATUSES:
+            raise ValueError(f"unknown discovery status: {self.status!r}")
+        if self.found != (self.version is not None):
+            raise ValueError("discovery version goes with ok/distro status")
+
+    @property
+    def found(self) -> bool:
+        return self.status in (DISCOVERY_OK, DISCOVERY_DISTRO)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"method": self.method, "target": self.target, "status": self.status,
+                "checked_at": self.checked_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+                "declared_version": self.declared, "version": self.version, "product": self.product,
+                "banner": self.banner, "detail": self.detail}
 VERSION_SCHEME_YEAR = "year"
 VERSION_SCHEMES = (VERSION_SCHEME_YEAR,)
 
@@ -249,6 +344,8 @@ class Asset:
     - ``edition``: 에디션(예: Enterprise). 기록·화면용이며 매칭에는 쓰지 않는다.
     - ``eol_date``: 지원 종료일. 이 날 이후 공개된 CVE는 벤더 목록에 이 버전이 빠졌을 수 있어 "이름만 일치 제외"를
       하지 않는다(matcher 참고).
+    - ``discover``: 실제 서비스에서 버전을 읽는 방법(DiscoverSpec). 성공하면 그 실행의 매칭은 읽은 버전을 쓴다.
+    - ``discovery``: 이번 실행의 자동 확인 결과(Discovery). assets.yaml에 적지 않는다(실행 중에만 붙는다).
     - ``version_scheme``: 버전 표기 체계. ``year``면 연도형 주 버전(2023.008)과 두 자리 주 버전(23.008)을 같은 것으로
       맞춰 비교한다(matcher._year_aligned). 없으면 맞추지 않는다. 다른 값은 자산 파일 검사에서 실패한다.
     """
@@ -267,6 +364,8 @@ class Asset:
     edition: str | None = None
     eol_date: date | None = None
     version_scheme: str | None = None
+    discover: DiscoverSpec | None = None
+    discovery: Discovery | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "vendor", "product", "version"):
@@ -287,6 +386,12 @@ class Asset:
             raise ValueError("asset eol must be true or false")
         if self.group is not None and self.group not in ASSET_GROUPS:
             raise ValueError(f"asset group must be one of {', '.join(ASSET_GROUPS)}")
+        if isinstance(self.discover, dict):
+            self.discover = DiscoverSpec.from_dict(self.discover)
+        if self.discover is not None and not isinstance(self.discover, DiscoverSpec):
+            raise ValueError("asset discover must be a mapping")
+        if self.discovery is not None and not isinstance(self.discovery, Discovery):
+            raise ValueError("asset discovery is set at run time only")
         if self.version_scheme is not None and self.version_scheme not in VERSION_SCHEMES:
             raise ValueError(f"asset version_scheme must be one of {', '.join(VERSION_SCHEMES)}")
 
@@ -319,6 +424,9 @@ BASIS_LABELS = {
     BASIS_CNA_RANGE: "CNA 버전 범위",
     BASIS_NAME_ONLY: "이름만 일치",
 }
+DOWNGRADE_DISTRO = "distro_package"
+"""자동 확인한 배너가 배포판 패키지 표기라 백포트로 이미 패치됐을 수 있다 → 범위 안이어도 확인 필요."""
+DOWNGRADE_LABELS = {DOWNGRADE_DISTRO: "배포판 패키지(백포트 가능성)"}
 
 
 EXCLUDE_RANGE = "range"
@@ -366,6 +474,7 @@ class MatchResult:
     - ``evidence``: 사람이 읽는 근거. 어떤 소스의 어떤 항목이 어떤 범위로 일치했는지,
       또는 왜 버전을 비교할 수 없었는지 적는다.
       예: "NVD CPE cpe:2.3:o:fortinet:fortios:*:... 7.2.0 <= v < 7.2.7"
+    - ``downgraded``: 범위 안이지만 확정을 확인 필요로 낮춘 이유(DOWNGRADE_*). 예: 배포판 패키지 배너.
     - ``compared_version``: 범위·CPE 칸 비교에 실제로 쓴 자산 쪽 값. 비교용 값(match_version), 연도형 맞춤
       (2023.008.20470 → 23.008.20470), CPE 기준값("CPE 2019:cumulative_update_13") 등. 비교 없이 정한 결과
       (이름만 일치, 범위 없는 항목)는 None. 표시 버전(Asset.version)과 다를 때만 알림·화면에 함께 보인다.
@@ -376,13 +485,16 @@ class MatchResult:
     basis: str
     evidence: str
     compared_version: str | None = None
+    downgraded: str | None = None
     status: str = field(init=False)
 
     def __post_init__(self) -> None:
         self.cve_id = normalize_cve_id(self.cve_id)
         if self.basis not in BASIS_STATUS:
             raise ValueError(f"unknown match basis: {self.basis!r}")
-        self.status = BASIS_STATUS[self.basis]
+        if self.downgraded is not None and self.downgraded not in DOWNGRADE_LABELS:
+            raise ValueError(f"unknown downgrade: {self.downgraded!r}")
+        self.status = MATCH_REVIEW if self.downgraded else BASIS_STATUS[self.basis]
 
     def to_dict(self) -> dict[str, Any]:
         return _jsonable(asdict(self))

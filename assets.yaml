@@ -1,4 +1,5 @@
 # vuln-radar 테스트용 가상 회사 자산 목록. 실제 회사가 아니다.
+# web-01·ssh-01은 실물 컨테이너(demo/compose.yaml)를 두고 discover로 배너에서 버전을 읽는다. 나머지는 선언값(가상)이다.
 # vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
 # aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
 # eol: true는 벤더 지원이 끝난 버전이다(생략하면 false). 알림에 "지원 종료 버전"을 붙인다.
@@ -7,6 +8,9 @@
 #   cpe_version    NVD CPE version 칸 기준값, cpe_update  update 칸 기준값(CPE가 정확한 값을 적었을 때 칸별로 비교)
 #   edition        에디션(기록·화면용, 매칭에는 쓰지 않음)
 #   eol_date       지원 종료일. 이날 이후 공개된 CVE는 "이름만 일치 제외"를 하지 않고 확인 필요로 둔다
+#   discover       선택. 실제 서비스 배너에서 버전을 읽어 그 실행의 매칭에 쓴다(실패하면 version으로 계속). 형식:
+#                    {type: http_server_header, url: http://호스트:포트/}   HEAD 요청의 Server 헤더
+#                    {type: ssh_banner, host: 호스트, port: 22}            SSH 식별 문자열(로그인하지 않음)
 #   version_scheme year만 허용. 연도형(2023.008)과 두 자리(23.008) 주 버전을 섞어 쓰는 제품만 적는다(없으면 맞추지 않음)
 # group은 대시보드 묶음: endpoint(임직원 PC·도구), server(서버), network(네트워크 장비·저장장치).
 assets:
@@ -33,6 +37,7 @@ assets:
     vendor: OpenBSD
     product: OpenSSH
     version: "9.3p1"
+    discover: {type: ssh_banner, host: 127.0.0.1, port: 2222}  # demo/compose.yaml ssh(업스트림 소스 빌드)
     group: server
     purpose: 리눅스 서버 관리자 원격 접속 및 파일 전송
     aliases: []
@@ -136,6 +141,7 @@ assets:
     vendor: Apache
     product: HTTP Server
     version: "2.4.58"
+    discover: {type: http_server_header, url: "http://127.0.0.1:8080/"}  # demo/compose.yaml web(공식 httpd 이미지)
     group: server
     purpose: 회사 소개 홈페이지 및 리버스 프록시 웹서버
     aliases:

@@ -26,6 +26,9 @@
   config.yaml notify.dashboard_url이 있으면 "대시보드 열기" 버튼)을 보낸다. 알림마다 맨 아래에 NVD 공개일·KEV 등록일·스캔
   시각·실행 번호 한 줄, 모든 메시지의 미리보기 맨 앞에 "[MM/DD HH:MM]"을 붙인다. 시각은 이 실행의 now 하나를 KST로 바꿔
   쓴다(기록은 UTC 그대로).
+- 자산 버전 자동 확인: assets.yaml에 discover가 있는 자산은 수집 전에 실제 서비스 배너(HTTP Server 헤더, SSH 식별
+  문자열)에서 버전을 읽어 이번 실행의 매칭에 쓴다(discovery.py, 5초 제한). 실패하면 선언값으로 계속하고 경고 한 줄만
+  남긴다. 배포판 패키지 배너면 그 자산의 확정은 확인 필요로 낮춘다. 결과는 dashboard.json assets[].discovery에 남는다.
 - LLM 요약(2단계): GEMINI_API_KEY가 있으면 이번 실행에서 나갈 긴급·높음 알림의 CVE마다 한국어 요약과 조치를
   "AI 요약(참고용)" 블록으로 붙인다(llm.py). 결과는 llm_cache.json에 CVE별로 30일 저장하고 재알림 때 다시 쓴다.
   키가 없거나 호출·검증에 실패하면 요약 없이 기존 알림 그대로. dry-run도 요약은 만들되 저장하지 않는다.
@@ -63,6 +66,7 @@ from .dashboard import (
 )
 from .backfill import WORKFLOW_PATH, crons_in_workflow
 from .collectors import epss, kev, nvd
+from .discovery import Probe, discover_assets, log_line
 from .llm import (
     LLM_CACHE_FILE,
     CveFacts,
@@ -319,6 +323,7 @@ def run(
     started_at: datetime | None = None,
     scheduled_for: str | None = None,
     llm_client_factory: Callable[[LlmSettings], LlmClient] | None = None,
+    discovery_probes: Mapping[str, Probe] | None = None,
 ) -> int:
     """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다.
 
@@ -342,7 +347,8 @@ def run(
     try:
         code = _execute(record, state_path=state_path, dry_run=dry_run, hours=hours, root=root, now=now,
                         environ=os.environ if environ is None else environ, out=out, preview_limit=preview_limit,
-                        llm_client_factory=llm_client_factory or _gemini_client)
+                        llm_client_factory=llm_client_factory or _gemini_client,
+                        discovery_probes=discovery_probes)
     except Exception as exc:
         if record.error is None:
             record.fail("알림 설정 오류" if isinstance(exc, NotifierError) else "예상하지 못한 오류")
@@ -394,10 +400,10 @@ def _execute(
     out: Output,
     preview_limit: int,
     llm_client_factory: Callable[[LlmSettings], LlmClient],
+    discovery_probes: Mapping[str, Probe] | None = None,
 ) -> int:
 
     assets = load_assets(root / "assets.yaml")
-    assets_by_id = {asset.id: asset for asset in assets}
     scoring = scorer.load_config(root / "config.yaml")
     policy = load_policy(root / "config.yaml")
     cache_days = load_cache_days(root / "config.yaml")
@@ -415,6 +421,13 @@ def _execute(
     run_info = RunInfo(started_at=now, trigger=log.trigger, slot=slot,
                        number=log.number if log.number and log.number > 0 else None,
                        dashboard_url=policy.dashboard_url)
+
+    # 0. 자산 버전 자동 확인. 실패해도 선언값으로 계속한다(스캔을 멈추지 않는다).
+    assets, _ = discover_assets(assets, now, discovery_probes)
+    for asset in assets:
+        if asset.discovery is not None:
+            out(log_line(asset.id, asset.discovery))
+    assets_by_id = {asset.id: asset for asset in assets}
 
     # 1. 수집. 하나라도 실패하면 알리지도 기록하지도 않는다.
     nvd_start, nvd_basis = nvd_window_start(state, now, hours)

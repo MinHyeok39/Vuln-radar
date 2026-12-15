@@ -14,6 +14,8 @@
 # 세고(같은 예정 시각에 GitHub 예약 실행과 둘 다 오면 먼저 시작한 것만), 시간 제한도 정기 실행과 같다.
 # 입력값은 run 스크립트에 ${{ }}로 넣지 않고 env로만 넘긴다(스크립트 인젝션 방지). 실행 이름(run-name)에는 외부 예약과
 # 예정 시각을 적어 실행 기록 복원(backfill.py)이 Actions API에서 구분하게 한다.
+# 실물 자산: 스캔 전에 demo/compose.yaml(web-01 httpd, ssh-01 OpenSSH 소스 빌드)을 127.0.0.1에 띄우고, 스캔의 자동 확인
+# (assets.yaml discover)이 배너에서 버전을 읽는다. 컨테이너가 안 떠도 스캔은 선언값으로 계속하고, 끝나면 항상 내린다.
 name: scan
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && inputs.source == 'external'
@@ -97,6 +99,12 @@ jobs:
           python -m vuln_radar.backfill --runs .bot-state/runs.json --actions "$RUNNER_TEMP/scan_runs.json" \
             --current-run-id "$GITHUB_RUN_ID" --bot-state-ref origin/bot-state --main-ref origin/main --fetch
 
+      # 실물 자산 컨테이너. healthy가 될 때까지 기다린다(--wait). 실패해도 스캔은 계속한다(자동 확인이 선언값으로 대신).
+      - name: Start demo assets
+        continue-on-error: true
+        timeout-minutes: 10
+        run: docker compose -f demo/compose.yaml up -d --build --wait --wait-timeout 120
+
       - name: Scan and notify
         timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.source != 'external' && 85 || 25 }}
         env:
@@ -119,6 +127,11 @@ jobs:
           --trigger "$RUN_TRIGGER" --run-number "$RUN_NUMBER"
           --schedule "$RUN_SCHEDULE" --started-at "$RUN_STARTED_AT"
           --scheduled-for "$RUN_SCHEDULED_FOR"
+
+      - name: Stop demo assets
+        if: ${{ always() }}
+        continue-on-error: true
+        run: docker compose -f demo/compose.yaml down --volumes --remove-orphans --timeout 5
 
       # 전송이 중간에 실패하거나 시간 초과로 끊겨도 그때까지의 기록은 저장한다(앞 단계가 실패면 job은 빨간색).
       - name: Save bot-state branch

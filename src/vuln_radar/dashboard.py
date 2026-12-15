@@ -468,17 +468,22 @@ def append_run(path: Path, record: RunRecord, *, now: datetime,
 # ---------------------------------------------------------------- dashboard.json
 
 
-def _asset_dict(asset: Asset | None, asset_id: str) -> dict[str, Any]:
+def _asset_dict(asset: Asset | None, asset_id: str, *, discovery: bool = False) -> dict[str, Any]:
+    """자산 한 개. discovery=True(최상위 assets)일 때만 자동 확인 결과를 넣는다(항목마다 되풀이하지 않는다)."""
     if asset is None:  # assets.yaml에서 빠진 자산의 기록
         return {"id": asset_id, "vendor": None, "product": None, "version": None, "eol": False, "purpose": None,
                 "group": None, "match_version": None, "cpe_version": None, "cpe_update": None, "edition": None,
                 "eol_date": None}
+    found = getattr(asset, "discovery", None)
     return {
         "id": asset.id, "vendor": asset.vendor, "product": asset.product, "version": asset.version,
         "eol": asset.eol, "purpose": getattr(asset, "purpose", None), "group": asset.group,
         "match_version": asset.match_version, "cpe_version": asset.cpe_version, "cpe_update": asset.cpe_update,
         "edition": asset.edition, "eol_date": asset.eol_date.isoformat() if asset.eol_date else None,
-    }
+    } | ({
+        # 자동 확인 결과(discover가 있는 자산만, 없으면 None). version은 이번 실행 매칭에 쓴 값, declared_version이 선언값
+        "discovery": found.to_dict() if found is not None else None,
+    } if discovery else {})
 
 
 @dataclass
@@ -555,7 +560,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         "generated_at": _time(data.now),
         "baseline_at": _time(data.state.baseline_at) if data.state else None,
         "nvd_collected_at": _time(data.state.nvd_collected_at) if data.state else None,
-        "assets": [_asset_dict(asset, asset.id) for asset in data.assets],
+        "assets": [_asset_dict(asset, asset.id, discovery=True) for asset in data.assets],
         "rules": {priority: sorted(statuses) for priority, statuses in data.rules.items()},
         "unscored_max_age_days": data.unscored_max_age_days,
         "feeds": _feeds(data.feeds),

@@ -1340,6 +1340,26 @@
 
   // ------------------------------------------------------------------ 자산
 
+  // dashboard.json assets[].discovery.status(models.DISCOVERY_*)
+  const DISCOVERY_FAIL = { unreachable: "접속 불가", unparsed: "형식 불명", mismatch: "다른 제품" };
+
+  // 버전 출처 한 줄. 배너는 외부 입력이라 textContent·title로만 넣는다.
+  function versionSource(asset) {
+    const d = asset.discovery;
+    if (!d || typeof d !== "object") return el("span", { cls: "version-source", text: "버전 출처: 선언(가상)" });
+    const when = kstShort(d.checked_at, "시각 모름");
+    const declared = `선언값 ${str(d.declared_version) || "–"}`;
+    const banner = d.banner ? `배너: ${str(d.banner)}` : "";
+    if (d.status === "ok" || d.status === "distro") {
+      const kind = d.status === "distro" ? "자동 확인(배포판 패키지 배너, 확정은 확인 필요로 낮춤)" : "자동 확인(배너)";
+      return el("span", { cls: "version-source found" + (d.status === "distro" ? " distro" : ""),
+        text: `버전 출처: ${kind} · ${when} · ${declared}`, title: banner });
+    }
+    const reason = DISCOVERY_FAIL[d.status] || str(d.status) || "실패";
+    return el("span", { cls: "version-source failed", title: banner,
+      text: `버전 출처: 선언값 사용 · 자동 확인 실패(${reason}) · ${when}` });
+  }
+
   function renderAssets() {
     const table = $("asset-table");
     table.replaceChildren();
@@ -1349,7 +1369,9 @@
       return;
     }
     const stats = assetStats();
-    $("asset-count").textContent = `${stats.length}개 · 지원 종료 ${stats.filter((stat) => stat.asset.eol === true).length}개`;
+    const discovered = stats.filter((stat) => stat.asset.discovery && ["ok", "distro"].includes(stat.asset.discovery.status)).length;
+    $("asset-count").textContent = `${stats.length}개 · 지원 종료 ${stats.filter((stat) => stat.asset.eol === true).length}개` +
+      (discovered ? ` · 자동 확인 ${discovered}개` : "");
     const labels = ["자산", "그룹", "제조사 · 제품", "버전", "지원 종료", "용도", ...PRIORITIES.map((p) => PRIORITY_LABEL[p]), "합계"];
     headerRow(table, labels, [6, 7, 8, 9, 10, 11]);
     const tbody = el("tbody");
@@ -1361,7 +1383,8 @@
         el("td", { label: "그룹", text: GROUP_LABEL[asset.group] || (asset.group ? str(asset.group) : NONE), cls: asset.group ? "nowrap" : "nowrap muted" }),
         el("td", { label: "제품", text: [asset.vendor, asset.product].map(str).filter(Boolean).join(" ") || "–" }),
         el("td", { label: "버전", cls: "nowrap" }, el("span", { text: str(asset.version) || "–" }),
-          asset.match_version ? el("span", { cls: "muted", text: ` · 비교 ${str(asset.match_version)}` }) : null),
+          asset.match_version ? el("span", { cls: "muted", text: ` · 비교 ${str(asset.match_version)}` }) : null,
+          versionSource(asset)),
         el("td", { label: "지원 종료" }, asset.eol === true ? badge("지원 종료", "b-eol") : el("span", { cls: "muted", text: asset.eol === false ? "아니오" : "–" })),
         el("td", { label: "용도", cls: "purpose", text: str(asset.purpose) || "–" }),
         ...PRIORITIES.map((p) => el("td", { cls: "num" + (stat.by[p] ? "" : " muted"), label: PRIORITY_LABEL[p], text: stat.by[p] ? fmt(stat.by[p]) : "·" })),

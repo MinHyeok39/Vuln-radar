@@ -100,7 +100,7 @@ def test_pipeline_ignores_invalid_external_slot_with_warning(tmp_path, world, sl
     assert _run(tmp_path, lines, trigger="external", scheduled_for=value) == 0
     row = _runs(tmp_path)["runs"][-1]
     assert (row["trigger"], row["scheduled_for"], row["delay_seconds"]) == ("external", None, None)
-    warning, = [line for line in lines if line.startswith("[경고]")]
+    warning, = [line for line in lines if line.startswith("[경고] 외부 예약")]
     assert "지연은 계산하지 않는다" in warning and (value is None or value not in warning)
 
 

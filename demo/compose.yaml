@@ -1,0 +1,33 @@
+# vuln-radar 시연용 실물 자산 2개(web-01, ssh-01). 자동 확인(assets.yaml discover)이 이 서버들의 배너를 읽는다.
+# 로컬 시연과 GitHub Actions(scan.yml)가 같은 파일을 쓴다. 두 서비스 모두 127.0.0.1에만 묶는다.
+#   docker compose -f demo/compose.yaml up -d --wait --build
+#   docker compose -f demo/compose.yaml down
+name: vuln-radar-demo
+
+services:
+  web:
+    # 공식 httpd 2.4.58 이미지(멀티 아키텍처 인덱스 digest 고정). 기본 ServerTokens라 Server 헤더가 "Apache/2.4.58 (Unix)"
+    image: httpd:2.4.58@sha256:374766f5bc5977c9b72fdb8ae3ed05b7fc89060e7edc88fcbf142d6988e58eeb
+    ports:
+      - "127.0.0.1:8080:80"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/80"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  ssh:
+    # OpenSSH 9.3p1 업스트림 소스 빌드(sha256 검증, ssh/Dockerfile). 배너 "SSH-2.0-OpenSSH_9.3p1"만 읽는다(로그인 계정 없음)
+    build: ./ssh
+    image: vuln-radar-demo-ssh:9.3p1
+    ports:
+      - "127.0.0.1:2222:22"
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
