@@ -294,12 +294,15 @@ class LastDiscovery:
     - ``banner_version``: 배너에서 읽은 버전(예: 9.3). ``compared``: 그때 매칭에 쓴 버전(예: 더 자세한 선언값 9.3p1).
       자동 확인이 실패하면 ``compared``로 비교한다.
     - ``status``: ok 또는 distro(배포판 패키지 배너면 실패한 실행에서도 확정을 확인 필요로 낮춘다).
+    - ``declared``: 그때의 선언값(assets.yaml version). 그 뒤 선언값을 고쳤으면 마지막 성공값 대신 선언값으로 비교한다.
+      이 필드가 생기기 전 기록은 None(바뀌었는지 알 수 없어 비교값을 쓴다).
     """
 
     banner_version: str
     compared: str
     checked_at: datetime
     status: str
+    declared: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in (DISCOVERY_OK, DISCOVERY_DISTRO):
@@ -311,9 +314,16 @@ class LastDiscovery:
             raise ValueError("last discovery time must include a time zone")
 
     def to_dict(self) -> dict[str, Any]:
-        return {"banner_version": self.banner_version, "compared": self.compared,
+        data = {"banner_version": self.banner_version, "compared": self.compared,
                 "checked_at": self.checked_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                 "status": self.status}
+        if self.declared is not None:
+            data["declared"] = self.declared
+        return data
+
+    def declared_changed(self, declared: str) -> bool:
+        """마지막 성공 뒤 assets.yaml 선언값이 바뀌었는지(모르면 False)."""
+        return self.declared is not None and self.declared != declared
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,7 +335,8 @@ class Discovery:
       보내지 않는다.
     - ``detail``: 실패 이유 등 짧은 설명(예외 이름 정도. 원문 메시지는 넣지 않는다).
     - ``last``: 실패했을 때 기록에 있던 마지막 성공값(LastDiscovery). ``fallback``이면 그 값이 7일
-      (LAST_DISCOVERY_MAX_AGE) 안이라 ``last.compared``로 비교했고, 아니면 지나서 선언값으로 비교했다.
+      (LAST_DISCOVERY_MAX_AGE) 안이고 그 뒤 선언값이 그대로라 ``last.compared``로 비교했고, 아니면(7일 지남 또는
+      선언값 수정) 선언값으로 비교했다.
     """
 
     method: str

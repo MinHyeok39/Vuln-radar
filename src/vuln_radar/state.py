@@ -7,6 +7,7 @@ assets: 자산별 기록(AssetRecord). 필드가 없던 기록은 빈 값이다(
 - compared: 그 실행 매칭에 쓴 버전. 다음 실행의 값과 다르면 버전이 바뀐 자산으로 보고 기록을 다시 판정한다.
 - last_discovery: 마지막으로 성공한 자동 확인(배너 값·비교값·시각·상태). 자동 확인이 실패하면 7일 안이면 비교값을 쓴다.
 - resolved: 버전이 바뀌어 기록에서 지운(해당 없어짐) CVE. 버전이 다시 바뀌면 함께 다시 판정해, 다시 맞으면 새로 알린다.
+- pending: resolved 중 다시 맞았지만 알림을 못 보낸 CVE. 버전이 그대로여도 다음 실행에서 다시 판정해 다시 보낸다.
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ class AssetRecord:
     compared: str
     last_discovery: LastDiscovery | None = None
     resolved: tuple[str, ...] = ()
+    pending: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -177,20 +179,28 @@ def _read_assets(data: object) -> dict[str, AssetRecord]:
         raise ValueError("invalid assets")
     assets = {}
     for asset_id, record in data.items():
-        if not asset_id.strip() or not isinstance(record, dict) or set(record) - {"compared", "last_discovery", "resolved"}:
+        if not asset_id.strip() or not isinstance(record, dict) or set(record) - {
+                "compared", "last_discovery", "resolved", "pending"}:
             raise ValueError("invalid asset record")
         compared, last, resolved = record["compared"], record.get("last_discovery"), record.get("resolved", [])
+        pending = record.get("pending", [])
         if not isinstance(compared, str) or not compared.strip():
             raise ValueError("invalid compared version")
         if last is not None:
-            if not isinstance(last, dict) or set(last) != {"banner_version", "compared", "checked_at", "status"}:
+            required = {"banner_version", "compared", "checked_at", "status"}
+            if not isinstance(last, dict) or not required <= set(last) <= required | {"declared"}:
                 raise ValueError("invalid last discovery")
+            declared = last.get("declared")
             last = LastDiscovery(banner_version=last["banner_version"], compared=last["compared"],
                                  checked_at=_read_time(_text(last["checked_at"])),
-                                 status=last["status"])
-        if not isinstance(resolved, list) or any(normalize_cve_id(_text(cve)) != cve for cve in resolved):
-            raise ValueError("invalid resolved list")
-        assets[asset_id] = AssetRecord(compared=compared, last_discovery=last, resolved=tuple(sorted(set(resolved))))
+                                 status=last["status"], declared=None if declared is None else _text(declared))
+        for values in (resolved, pending):
+            if not isinstance(values, list) or any(normalize_cve_id(_text(cve)) != cve for cve in values):
+                raise ValueError("invalid CVE list")
+        if set(pending) - set(resolved):
+            raise ValueError("pending CVE must be resolved")
+        assets[asset_id] = AssetRecord(compared=compared, last_discovery=last, resolved=tuple(sorted(set(resolved))),
+                                       pending=tuple(sorted(set(pending))))
     return assets
 
 
@@ -200,6 +210,8 @@ def _write_asset(record: AssetRecord) -> dict[str, object]:
         data["last_discovery"] = record.last_discovery.to_dict()
     if record.resolved:
         data["resolved"] = sorted(record.resolved)
+    if record.pending:
+        data["pending"] = sorted(record.pending)
     return data
 
 

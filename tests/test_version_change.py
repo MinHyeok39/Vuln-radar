@@ -67,7 +67,8 @@ def _alerted(tmp_path, world, slack):
     data = _state_json(tmp_path)
     assert data["entries"][OPENSSH]["ssh-01"]["status"] == "confirmed"
     assert data["assets"]["ssh-01"] == {"compared": "9.3p1", "last_discovery": {
-        "banner_version": "9.3", "compared": "9.3p1", "checked_at": "2026-12-11T09:00:00Z", "status": "ok"}}
+        "banner_version": "9.3", "compared": "9.3p1", "checked_at": "2026-12-11T09:00:00Z", "status": "ok",
+        "declared": "9.3p1"}}
 
 
 # ------------------------------------------------------------------ 버전 변경 → 해당 없어짐 → 되돌리면 다시 알림
@@ -113,6 +114,34 @@ def test_version_bump_clears_match_from_stored_record_and_going_back_realerts(tm
     data = _state_json(tmp_path)
     assert data["entries"][OPENSSH]["ssh-01"]["status"] == "confirmed"
     assert "resolved" not in data["assets"]["ssh-01"]  # 다시 맞아 기록됐으니 목록에서 뺐다
+
+
+def test_rematched_pair_whose_alert_fails_is_retried_without_another_version_change(tmp_path, world, slack):
+    """되돌려서 다시 맞은 쌍의 알림 전송이 실패하면 pending으로 두고, 버전이 그대로인 다음 실행에서 다시 보낸다."""
+    _alerted(tmp_path, world, slack)
+    world["nvd"] = [r for r in world["nvd"] if r.cve_id != OPENSSH]
+    world["requery"].append(_openssh())
+    assert _run(tmp_path, NOW + timedelta(hours=6), NEW_BANNER) == 0  # 해당 없어짐
+
+    slack.payloads.clear()
+    slack.statuses = [400]  # 머리 메시지에서 멈춘다 → 알림도 못 보냄
+    lines = []
+    assert _run(tmp_path, NOW + timedelta(hours=9), OLD_BANNER, lines) == 1
+    data = _state_json(tmp_path)
+    assert OPENSSH not in data["entries"]
+    assert data["assets"]["ssh-01"]["resolved"] == [OPENSSH] and data["assets"]["ssh-01"]["pending"] == [OPENSSH]
+
+    # 버전은 그대로(9.3p1). pending이라 다시 판정해 보낸다
+    slack.payloads.clear()
+    world["requested"].clear()
+    lines = []
+    assert _run(tmp_path, NOW + timedelta(hours=12), OLD_BANNER, lines) == 0
+    assert not any(line.startswith("[버전 변경]") for line in lines)
+    assert any(line.startswith("[다시 평가]") and "다시 맞았지만 알림을 못 보낸 쌍 1쌍(CVE 1건)" in line for line in lines)
+    assert world["requested"] == [] and OPENSSH in _texts(slack.payloads)
+    data = _state_json(tmp_path)
+    assert data["entries"][OPENSSH]["ssh-01"]["notified_at"] is not None
+    assert "resolved" not in data["assets"]["ssh-01"] and "pending" not in data["assets"]["ssh-01"]
 
 
 def test_version_bump_while_cve_is_in_window_keeps_its_record_for_going_back(tmp_path, world, slack):
@@ -169,7 +198,7 @@ def test_failed_discovery_uses_last_compared_value_within_seven_days(tmp_path, w
         assert ssh["version"] == "9.8p1"
         assert ssh["discovery"]["fallback"] is True and ssh["discovery"]["status"] == "unreachable"
         assert ssh["discovery"]["last"] == {"banner_version": "9.8p1", "compared": "9.8p1",
-                                            "checked_at": "2026-12-11T06:00:00Z", "status": "ok"}
+                                            "checked_at": "2026-12-11T06:00:00Z", "status": "ok", "declared": "9.3p1"}
         # 실패한 실행은 마지막 성공값을 바꾸지 않는다
         assert _state_json(tmp_path)["assets"]["ssh-01"]["last_discovery"]["checked_at"] == "2026-12-11T06:00:00Z"
 
@@ -206,6 +235,40 @@ def test_distro_last_value_still_lowers_confirmed():
     assert result.distro and discovered_suffix(updated) == " (마지막 자동 확인값 12/11 15:00 KST · 배포판 패키지)"
 
 
+def test_declared_edit_after_last_success_uses_declared_value():
+    """마지막 성공(선언 9.3p1) 뒤 assets.yaml을 9.2p1로 고쳤으면 저장한 비교값 대신 고친 선언값으로 비교한다."""
+    last = LastDiscovery(banner_version="9.3", compared="9.3p1", checked_at=NOW, status="ok", declared="9.3p1")
+    (updated,), (result,) = discover_assets([ASSET], NOW + timedelta(days=1), _probes(ssh=OSError())[0],
+                                            last={"ssh-x": last})
+    assert not result.fallback and result.last == last and updated.version == "9.2p1"
+    assert log_line("ssh-x", result).endswith(
+        "마지막 자동 확인값 9.3p1(12/11 15:00 KST) 뒤에 선언값이 9.3p1 → 9.2p1로 바뀌어 선언값 9.2p1로 계속")
+    assert discovered_suffix(updated) == ""
+    # 선언값이 그대로면 마지막 성공값
+    same = LastDiscovery(banner_version="9.3", compared="9.3p1", checked_at=NOW, status="ok", declared="9.2p1")
+    (updated,), (result,) = discover_assets([ASSET], NOW + timedelta(days=1), _probes(ssh=OSError())[0],
+                                            last={"ssh-x": same})
+    assert result.fallback and updated.version == "9.3p1"
+
+
+def test_declared_edit_in_pipeline_switches_to_declared(tmp_path, world, slack):
+    assert _run(tmp_path, NOW, NEW_BANNER) == 0
+    data = _state_json(tmp_path)
+    data["assets"]["ssh-01"]["last_discovery"]["declared"] = "9.2p1"  # 그때 선언값은 9.2p1이었다고 친다
+    (tmp_path / "state" / "state.json").write_text(json.dumps(data), encoding="utf-8")
+    lines = []
+    assert _run(tmp_path, NOW + timedelta(days=1), ConnectionRefusedError(), lines) == 0
+    assert any(line.endswith("뒤에 선언값이 9.2p1 → 9.3p1로 바뀌어 선언값 9.3p1로 계속") for line in lines)
+    assert "[버전 변경] ssh-01 9.8p1 → 9.3p1. 이 자산의 기록과 해당 없어졌던 쌍을 다시 판정" in lines
+
+
+def test_last_success_without_declared_field_still_falls_back():
+    """declared가 생기기 전 기록(None)은 바뀌었는지 알 수 없어 비교값을 쓴다."""
+    (updated,), (result,) = discover_assets([ASSET], NOW + timedelta(days=1), _probes(ssh=OSError())[0],
+                                            last={"ssh-x": LAST})
+    assert LAST.declared is None and result.fallback and updated.version == "9.3p1"
+
+
 def test_last_value_from_the_future_is_not_used():
     (updated,), (result,) = discover_assets([ASSET], NOW - timedelta(hours=1), _probes(ssh=OSError())[0],
                                             last={"ssh-x": LAST})
@@ -221,11 +284,14 @@ def _base_state(**assets):
 
 def test_asset_records_round_trip(tmp_path):
     path = tmp_path / "state.json"
-    state = _base_state(**{"ssh-01": AssetRecord("9.3p1", LAST, ("CVE-2026-0601",)), "web-01": AssetRecord("2.4.58")})
+    last = LastDiscovery(banner_version="9.3", compared="9.3p1", checked_at=NOW, status="ok", declared="9.3p1")
+    state = _base_state(**{"ssh-01": AssetRecord("9.3p1", last, ("CVE-2026-0601",), ("CVE-2026-0601",)),
+                           "web-01": AssetRecord("2.4.58")})
     save_state(state, path)
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["assets"]["web-01"] == {"compared": "2.4.58"}
-    assert data["assets"]["ssh-01"]["resolved"] == ["CVE-2026-0601"]
+    assert data["assets"]["ssh-01"]["resolved"] == data["assets"]["ssh-01"]["pending"] == ["CVE-2026-0601"]
+    assert data["assets"]["ssh-01"]["last_discovery"]["declared"] == "9.3p1"
     assert load_state(path) == state
     save_state(_base_state(), path)  # 자산 값이 없으면 필드도 쓰지 않는다(예전 기록과 같은 모양)
     assert "assets" not in json.loads(path.read_text(encoding="utf-8")) and load_state(path).assets == {}
@@ -234,6 +300,9 @@ def test_asset_records_round_trip(tmp_path):
 @pytest.mark.parametrize("assets", [
     [], {"ssh-01": {}}, {"ssh-01": {"compared": ""}}, {"ssh-01": {"compared": "1", "extra": 1}},
     {"ssh-01": {"compared": "1", "resolved": ["not-a-cve"]}},
+    {"ssh-01": {"compared": "1", "pending": ["CVE-2026-0601"]}},  # pending은 resolved 안에만
+    {"ssh-01": {"compared": "1", "last_discovery": {"banner_version": "9.3", "compared": "9.3p1",
+                                                    "checked_at": "2026-12-11T00:00:00Z", "status": "ok", "declared": 3}}},
     {"ssh-01": {"compared": "1", "last_discovery": {"banner_version": "9.3", "compared": "9.3p1",
                                                     "checked_at": "2026-12-11T00:00:00Z", "status": "unreachable"}}},
     {"ssh-01": {"compared": "1", "last_discovery": {"banner_version": "9.3", "compared": "9.3p1",

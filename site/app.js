@@ -1371,7 +1371,9 @@
       return el("span", { cls: "version-source failed", title: banner,
         text: `버전 출처: 마지막 자동 확인값(${lastWhen} · ${detail}) · 자동 확인 실패(${reason}) · ${when} · ${declared}` });
     }
-    const expired = last ? ` · 마지막 자동 확인값(${kstShort(last.checked_at, "시각 모름")})은 7일 지남` : "";
+    const declaredChanged = last && last.declared != null && str(last.declared) !== str(d.declared_version);
+    const expired = !last ? "" : ` · 마지막 자동 확인값(${kstShort(last.checked_at, "시각 모름")})` +
+      (declaredChanged ? ` 뒤 선언값이 ${str(last.declared)} → ${str(d.declared_version)}로 바뀜` : "은 7일 지남");
     return el("span", { cls: "version-source failed", title: banner,
       text: `버전 출처: 선언값 사용 · 자동 확인 실패(${reason}) · ${when}${expired}` });
   }

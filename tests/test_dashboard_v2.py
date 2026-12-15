@@ -352,6 +352,22 @@ def test_scan_workflow_permissions_and_restore_step():
     assert "llm_cache" not in assemble["run"] and "state.json" not in assemble["run"]
 
 
+def test_deploy_retries_once_and_a_second_failure_stays_red():
+    """deploy-pages 일시 오류(아티팩트를 못 찾음, #14·#19)는 30초 뒤 한 번만 다시 한다. 다시 실패하면 job이 실패한다."""
+    deploy = yaml.safe_load((ROOT / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8"))["jobs"]["deploy"]
+    steps = deploy["steps"]
+    first = next(s for s in steps if s.get("id") == "deployment")
+    retry = next(s for s in steps if s.get("id") == "deployment_retry")
+    wait = next(s for s in steps if s.get("name") == "Wait before retrying deploy")
+    assert first["continue-on-error"] is True and "continue-on-error" not in retry  # 두 번째 실패는 빨간색
+    assert first["uses"] == retry["uses"] and retry["uses"].startswith("actions/deploy-pages@")
+    condition = "${{ steps.deployment.outcome == 'failure' }}"
+    assert wait["if"] == retry["if"] == condition and "sleep 30" in wait["run"]
+    assert steps.index(first) < steps.index(wait) < steps.index(retry) == len(steps) - 1
+    assert sum(1 for s in steps if "deploy-pages" in str(s.get("uses"))) == 2  # 다시 하기는 한 번뿐
+    assert "steps.deployment_retry.outputs.page_url" in deploy["environment"]["url"]
+
+
 @pytest.mark.parametrize("name", ["scan.yml", "redteam.yml"])
 def test_actions_are_pinned_to_node24_versions(name):
     text = (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")

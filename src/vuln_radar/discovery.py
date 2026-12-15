@@ -198,15 +198,15 @@ def last_discovery(asset: Asset) -> LastDiscovery | None:
     if discovery is None or not discovery.found:
         return None
     return LastDiscovery(banner_version=discovery.version, compared=compared_version(asset),
-                         checked_at=discovery.checked_at, status=discovery.status)
+                         checked_at=discovery.checked_at, status=discovery.status, declared=discovery.declared)
 
 
 def _with_last(discovery: Discovery, last: LastDiscovery | None, now: datetime) -> Discovery:
-    """실패한 확인에 기록의 마지막 성공값을 붙인다. 7일 안이면 그 값으로 비교(fallback)."""
+    """실패한 확인에 기록의 마지막 성공값을 붙인다. 7일 안이고 그 뒤 선언값을 고치지 않았으면 그 값으로 비교(fallback)."""
     if discovery.found or last is None:
         return discovery
     fresh = timedelta(0) <= now - last.checked_at <= LAST_DISCOVERY_MAX_AGE
-    return dataclasses.replace(discovery, last=last, fallback=fresh)
+    return dataclasses.replace(discovery, last=last, fallback=fresh and not last.declared_changed(discovery.declared))
 
 
 def discover_assets(assets: Iterable[Asset], now: datetime, probes: Mapping[str, Probe] | None = None,
@@ -263,5 +263,8 @@ def log_line(asset_id: str, discovery: Discovery) -> str:
         banner = "" if last.banner_version == last.compared else f", 배너 {last.banner_version}"
         if discovery.fallback:
             return head + f"마지막 자동 확인값 {last.compared}({when}{banner})로 계속"
+        if last.declared_changed(discovery.declared):
+            return (head + f"마지막 자동 확인값 {last.compared}({when}) 뒤에 선언값이 {last.declared} → "
+                    f"{discovery.declared}로 바뀌어 선언값 {discovery.declared}로 계속")
         return head + f"마지막 자동 확인값 {last.compared}({when})은 7일이 지나 선언값 {discovery.declared}로 계속"
     return head + f"선언값 {discovery.declared}로 계속"

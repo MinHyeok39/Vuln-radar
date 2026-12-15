@@ -243,17 +243,19 @@ def _stale_reviews(state: AlertState | None, matches: list[MatchResult]) -> list
 
 def _version_targets(state: AlertState | None, matches: list[MatchResult],
                      changed: Mapping[str, tuple[str, str]]) -> list[tuple[str, str]]:
-    """버전이 바뀐 자산의 기록(상태와 관계없이)과 해당 없어졌던 쌍 중 이번 실행 매칭에 없는 것.
+    """버전이 바뀐 자산의 기록(상태와 관계없이)과 해당 없어졌던 쌍, 그리고 다시 맞았지만 알림을 못 보낸 쌍(pending,
+    버전 변경과 관계없이) 중 이번 실행 매칭에 없는 것.
 
     NVD 수정분에만 있던 CVE는 다시 평가되지 않아, 버전을 올려도 확정 기록이 '이전 기록'으로 남고 버전을 되돌려도
     다시 맞지 않는다. 저장한 NVD 레코드로 다시 판정한다.
     """
-    if state is None or not changed:
+    if state is None:
         return []
     current = {(m.cve_id, m.asset_id) for m in matches}
     keys = {key for key in state.entries if key[1] in changed}
     keys |= {(cve, asset_id) for asset_id in changed if asset_id in state.assets
              for cve in state.assets[asset_id].resolved}
+    keys |= {(cve, asset_id) for asset_id, record in state.assets.items() for cve in record.pending}
     return sorted(keys - current)
 
 
@@ -261,8 +263,9 @@ VERSION_REASONS = (EXCLUDE_RANGE, EXCLUDE_EXPLICIT)  # 버전 때문에 빠지�
 RESOLVED_EXAMPLES = 5
 
 
-def _asset_records(state: AlertState | None, assets, entries, resolved_now) -> dict[str, AssetRecord]:
-    """새 기록의 자산별 값: 이번 비교 버전, 마지막 자동 확인 성공값(이번에 실패했으면 이전 값), 해당 없어진 CVE."""
+def _asset_records(state: AlertState | None, assets, entries, resolved_now, matched) -> dict[str, AssetRecord]:
+    """새 기록의 자산별 값: 이번 비교 버전, 마지막 자동 확인 성공값(이번에 실패했으면 이전 값), 해당 없어진 CVE,
+    그중 이번에 다시 맞았지만 기록되지 않은(알림을 못 보낸) CVE(pending: 다음 실행에서 다시 판정해 보낸다)."""
     records = {}
     for asset in assets:
         previous = None if state is None else state.assets.get(asset.id)
@@ -272,8 +275,9 @@ def _asset_records(state: AlertState | None, assets, entries, resolved_now) -> d
         resolved = set(previous.resolved) if previous is not None else set()
         resolved |= {cve for cve, asset_id in resolved_now if asset_id == asset.id}
         resolved -= {cve for cve, asset_id in entries if asset_id == asset.id}  # 다시 맞아 기록된 것
+        pending = {cve for cve in resolved if (cve, asset.id) in matched}  # 다시 맞았는데 기록되지 않음 = 못 보냄
         records[asset.id] = AssetRecord(compared=compared_version(asset), last_discovery=last,
-                                        resolved=tuple(sorted(resolved)))
+                                        resolved=tuple(sorted(resolved)), pending=tuple(sorted(pending)))
     return records
 
 
@@ -508,6 +512,8 @@ def _execute(
     uncached = [cve for cve in _uncached_recorded(matches, window, recorded, cache) if cve not in fetch]
     reviews = _stale_reviews(state, matches)
     moved = [key for key in _version_targets(state, matches, changed) if key not in set(reviews)]
+    retry = {(cve, asset_id) for asset_id, record in (state.assets.items() if state else ()) for cve in record.pending}
+    retried = [key for key in moved if key in retry and key[1] not in changed]  # 버전은 그대로, 못 보낸 알림 재시도
     stale = sorted(reviews + moved)
     stale_cves = sorted({cve for cve, _ in stale} - window)
     stale_uncached = [cve for cve in stale_cves if cve not in cache.entries and cve not in fetch and cve not in uncached]
@@ -523,9 +529,10 @@ def _execute(
             + (" 외" if len(backfill) > 5 else ""))
         fetch = fetch + backfill
     if stale:
-        what = " + ".join(part for part in (
+        what = ", ".join(part for part in (
             f"이번 실행 매칭에 없는 확인 필요 기록 {len(reviews)}쌍" if reviews else "",
-            f"버전이 바뀐 자산의 기록·해당 없어졌던 쌍 {len(moved)}쌍" if moved else "") if part)
+            f"버전이 바뀐 자산의 기록·해당 없어졌던 쌍 {len(moved) - len(retried)}쌍" if len(moved) > len(retried) else "",
+            f"다시 맞았지만 알림을 못 보낸 쌍 {len(retried)}쌍" if retried else "") if part)
         out(f"[다시 평가] {what}(CVE {len(stale_cves)}건)을 NVD 레코드로 다시 판정"
             + (f", 저장 결과가 없는 {len(stale_uncached)}건 중 {len(stale_backfill)}건을 조회" if stale_uncached else ""))
         fetch = fetch + stale_backfill
@@ -742,7 +749,8 @@ def _execute(
     applied = apply(state, decision, delivered=delivered, now=now, drop=excluded_keys, match_rules=MATCH_RULES_VERSION)
     new_state = dataclasses.replace(
         applied, nvd_collected_at=collected_at,
-        assets=_asset_records(state, assets, applied.entries, resolved_now),
+        assets=_asset_records(state, assets, applied.entries, resolved_now,
+                              {(m.cve_id, m.asset_id) for m, _ in decision.pairs}),
     )
     try:
         save_state(new_state, state_path)
