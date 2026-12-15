@@ -317,6 +317,7 @@ def test_pipeline_uses_discovered_versions_and_records_them(tmp_path, world, sla
     assert "Apache HTTP Server 2.4.58 (자동 확인)" in body
     board = json.loads((tmp_path / "state" / "dashboard.json").read_text(encoding="utf-8"))
     assets = {a["id"]: a for a in board["assets"]}
+    assert assets["ssh-01"]["discovery"]["version"] == "9.3"  # 대시보드도 배너 값과 비교 값을 따로 가진다
     web = assets["web-01"]["discovery"]
     assert web == {"method": "http_server_header", "target": "http://127.0.0.1:8080/", "status": "ok",
                    "checked_at": "2026-12-11T06:00:00Z", "declared_version": "2.4.58", "version": "2.4.58",
@@ -349,6 +350,8 @@ ASSET_SSH = ASSETS["ssh-01"]
     ("SSH-2.0-OpenSSH_9.3", "9.3p1", "9.3p1", True),     # 업스트림 portable 빌드: 이식판 번호가 배너에 없다
     ("SSH-2.0-OpenSSH_9.3p1", "9.3p1", "9.3p1", False),  # 같으면 그대로
     ("SSH-2.0-OpenSSH_9.6", "9.3p1", "9.6", False),      # 다른 버전이면 배너 버전
+    ("SSH-2.0-OpenSSH_9.4", "9.3p1", "9.4", False),      # 9.4는 9.3p1의 앞부분이 아니다
+    ("SSH-2.0-OpenSSH_9.3", "9.3.1", "9.3.1", True),     # 경계가 "."이어도 같다
     ("SSH-2.0-OpenSSH_9.3", "9.30", "9.3", False),       # 숫자가 이어지면 다른 버전
     ("SSH-2.0-OpenSSH_9.3p1", "9.3", "9.3p1", False),    # 배너가 더 자세하면 배너
 ])
@@ -357,6 +360,28 @@ def test_declared_version_that_refines_the_banner_is_used(banner, declared, used
     (updated,), (result,) = discover_assets([asset], NOW, _probes(ssh=banner)[0])
     assert result.refines is refines and result.used_version == used and updated.version == used
     assert result.version == banner.split("_")[1]  # 기록에는 배너가 말한 버전 그대로
+
+
+def test_diverging_banner_wins_and_log_and_slack_say_so():
+    """배너 9.4 ↔ 선언 9.3p1: 배너 버전으로 비교하고 로그에 그렇다고 적는다."""
+    asset = Asset(**{**{k: getattr(ASSET_SSH, k) for k in ("id", "vendor", "product", "discover")}, "version": "9.3p1"})
+    (updated,), (result,) = discover_assets([asset], NOW, _probes(ssh="SSH-2.0-OpenSSH_9.4")[0])
+    assert updated.version == "9.4" and not result.refines
+    assert discovery.log_line("ssh-01", result) == (
+        "[자동 확인] ssh-01: ssh_banner 127.0.0.1:2222 → 9.4 (배너 'SSH-2.0-OpenSSH_9.4', "
+        "선언값 9.3p1과 다름, 배너 버전 9.4 사용)")
+    from vuln_radar.notifier import discovered_suffix
+    assert discovered_suffix(updated) == " (자동 확인)"  # 보이는 버전(9.4)이 배너 버전
+
+
+def test_refined_asset_shows_banner_and_compared_versions():
+    """배너 9.3 ↔ 선언 9.3p1: 슬랙 '자산' 칸에 두 값을 모두 적는다."""
+    from vuln_radar.notifier import discovered_suffix
+    (updated,), _ = discover_assets([ASSET_SSH], NOW, _probes(ssh="SSH-2.0-OpenSSH_9.3")[0])
+    assert updated.version == "9.3p1"
+    assert discovered_suffix(updated) == " (자동 확인: 배너 9.3 · 더 자세한 선언값 9.3p1로 비교)"
+    (distro,), _ = discover_assets([ASSET_SSH], NOW, _probes(ssh="SSH-2.0-OpenSSH_9.3 Debian-1")[0])
+    assert discovered_suffix(distro) == " (자동 확인: 배너 9.3 · 더 자세한 선언값 9.3p1로 비교 · 배포판 패키지)"
 
 
 def test_http_banner_with_minor_only_keeps_declared_patch():
@@ -379,7 +404,8 @@ def test_dashboard_shows_version_source_with_text_only():
     js = (ROOT / "site" / "app.js").read_text(encoding="utf-8")
     body = js[js.index("function versionSource("):js.index("function renderAssets(")]
     assert "innerHTML" not in body and "textContent" not in body  # el()의 text·title만 쓴다
-    for text in ("버전 출처: 선언(가상)", "자동 확인(배너)", "선언값 ", "자동 확인 실패", "배포판 패키지"):
+    for text in ("버전 출처: 선언(가상)", "자동 확인(배너)", "선언값 ", "자동 확인 실패", "배포판 패키지",
+                 "· 배너 ${read", "비교 ${used}(배너와 맞는 더 자세한 선언값)", "비교 ${read}(배너)"):
         assert text in body
     assert "versionSource(asset)" in js
 

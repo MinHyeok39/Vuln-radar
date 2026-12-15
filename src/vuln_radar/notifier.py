@@ -200,11 +200,18 @@ def compared_suffix(display: str | None, compared: str | None) -> str:
 
 
 def discovered_suffix(asset) -> str:
-    """자동 확인으로 읽은 버전이면 " (자동 확인)", 배포판 패키지 배너면 " (자동 확인 · 배포판 패키지)". 아니면 빈 문자열."""
+    """자동 확인으로 읽은 버전이면 " (자동 확인)", 배포판 패키지 배너면 " (자동 확인 · 배포판 패키지)". 아니면 빈 문자열.
+
+    배너보다 자세한 선언값으로 비교했으면(Discovery.refines) 배너 버전도 적는다. 예: " (자동 확인: 배너 9.3 · 더 자세한
+    선언값 9.3p1로 비교)". 자동 확인이 9.3p1을 읽은 것처럼 보이지 않게 한다.
+    """
     discovery = getattr(asset, "discovery", None)
     if discovery is None or not discovery.found:
         return ""
-    return " (자동 확인 · 배포판 패키지)" if discovery.status == DISCOVERY_DISTRO else " (자동 확인)"
+    distro = " · 배포판 패키지" if discovery.status == DISCOVERY_DISTRO else ""
+    if discovery.refines:
+        return f" (자동 확인: 배너 {discovery.version} · 더 자세한 선언값 {discovery.declared}로 비교{distro})"
+    return f" (자동 확인{distro})"
 
 
 def _plain_mrkdwn(text: str) -> str:

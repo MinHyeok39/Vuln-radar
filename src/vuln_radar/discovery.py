@@ -213,8 +213,12 @@ def log_line(asset_id: str, discovery: Discovery) -> str:
     """실행 로그 한 줄. 실패는 [경고]로 시작한다. 배너는 정리본만 쓴다."""
     if discovery.found:
         extra = ", 배포판 패키지라 이 자산의 확정은 확인 필요로 낮춤" if discovery.status == DISCOVERY_DISTRO else ""
-        declared = (f"배너 버전 {discovery.version}과 맞는 더 자세한 선언값 {discovery.declared}로 비교"
-                    if discovery.refines else f"선언값 {discovery.declared}")
+        if discovery.refines:
+            declared = f"배너 버전 {discovery.version}과 맞는 더 자세한 선언값 {discovery.declared}로 비교"
+        elif discovery.version != discovery.declared:
+            declared = f"선언값 {discovery.declared}과 다름, 배너 버전 {discovery.version} 사용"
+        else:
+            declared = f"선언값 {discovery.declared}"
         return (f"[자동 확인] {asset_id}: {discovery.method} {discovery.target} → {discovery.used_version} "
                 f"(배너 {discovery.banner!r}, {declared}{extra})")
     reason = STATUS_TEXT[discovery.status] + (f": {discovery.detail}" if discovery.detail else "")

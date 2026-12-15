@@ -1352,11 +1352,14 @@
     const banner = d.banner ? `배너: ${str(d.banner)}` : "";
     if (d.status === "ok" || d.status === "distro") {
       const kind = d.status === "distro" ? "자동 확인(배포판 패키지 배너, 확정은 확인 필요로 낮춤)" : "자동 확인(배너)";
-      // 배너가 덜 자세하면(OpenSSH 업스트림 "9.3" ↔ 선언 "9.3p1") 선언값으로 비교한다(models.Discovery.refines)
-      const refined = str(d.version) !== str(asset.version) && str(asset.version) === str(d.declared_version)
-        ? ` · 배너 ${str(d.version)}과 맞아 더 자세한 선언값으로 비교` : "";
+      // 배너 버전과 비교에 쓴 버전을 따로 적는다. 배너가 덜 자세하면(OpenSSH 업스트림 "9.3" ↔ 선언 "9.3p1")
+      // 선언값으로 비교한다(models.Discovery.refines). 자동 확인이 9.3p1을 읽은 것처럼 보이지 않게 한다.
+      const read = str(d.version), used = str(asset.version), decl = str(d.declared_version);
+      const compared = read === used
+        ? (read === decl ? declared : `비교 ${read}(배너) · ${declared}과 다름`)
+        : `비교 ${used}(배너와 맞는 더 자세한 선언값)`;
       return el("span", { cls: "version-source found" + (d.status === "distro" ? " distro" : ""),
-        text: `버전 출처: ${kind} · ${when} · ${declared}${refined}`, title: banner });
+        text: `버전 출처: ${kind} · 배너 ${read || "–"} · ${when} · ${compared}`, title: banner });
     }
     const reason = DISCOVERY_FAIL[d.status] || str(d.status) || "실패";
     return el("span", { cls: "version-source failed", title: banner,
