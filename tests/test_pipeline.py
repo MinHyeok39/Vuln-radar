@@ -157,7 +157,9 @@ def test_dry_run_first_run_prints_baseline_and_samples_without_writing(tmp_path,
 def test_first_run_records_baseline_then_only_changes_alert(tmp_path, world, slack):
     lines = []
     assert _run(tmp_path, lines) == 0
-    assert len(slack.payloads) == 1 and "기준선 4건 기록" in json.dumps(slack.payloads[0], ensure_ascii=False)
+    # 머리 메시지(실행 시각·기준선 건수) 다음에 기준선 요약
+    assert len(slack.payloads) == 2 and "vuln-radar 스캔" in json.dumps(slack.payloads[0], ensure_ascii=False)
+    assert "기준선 4건 기록" in json.dumps(slack.payloads[1], ensure_ascii=False)
     entries = _entries(tmp_path)
     assert entries[(FORTI, "fw-01")]["status"] == "confirmed"
     assert entries[(WINDOWS, "os-01")]["status"] == "review"
@@ -179,7 +181,7 @@ def test_first_run_records_baseline_then_only_changes_alert(tmp_path, world, sla
     world["kev"] = _kev() + [VulnRecord(CHROME, "kev", vendor="Google", product="Chromium", in_kev=True)]
     assert _run(tmp_path, []) == 0
     body = json.dumps(slack.payloads, ensure_ascii=False)
-    assert len(slack.payloads) == 1 and CHROME in body and "재알림: 이전 높음/확정" in body
+    assert len(slack.payloads) == 2 and CHROME in body and "재알림: 이전 높음/확정" in body
     entry = _entries(tmp_path)[(CHROME, "brw-01")]
     assert (entry["priority"], entry["notified_at"]) == ("urgent", NOW.isoformat())
 
@@ -382,7 +384,7 @@ def test_kev_named_cve_in_nvd_window_is_cached_for_later_runs(tmp_path, world, s
     assert world["requested"] == []
     assert any("NVD 레코드 1건 사용" in line and "NVD 레코드 없음 1건: " + WINDOWS in line for line in lines)
     assert slack.payloads[-1:] and "기준선" in json.dumps(slack.payloads[0], ensure_ascii=False)
-    assert len(slack.payloads) == 1  # 같은 결과라 알림 없음
+    assert len(slack.payloads) == 2  # 머리 메시지와 기준선 요약뿐. 같은 결과라 알림 없음
 
 
 # ---------------------------------------------------------------- 기록된 이름 일치 CVE 중 저장 결과가 없는 것

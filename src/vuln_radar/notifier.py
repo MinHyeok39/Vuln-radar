@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -30,7 +31,10 @@ from .models import (
     Alert,
     BaselineNotice,
     RulesChangeNotice,
+    RunHeader,
+    RunInfo,
 )
+from .dashboard import SLOT_TRIGGERS, TRIGGER_EXTERNAL, TRIGGER_LOCAL, TRIGGER_MANUAL, TRIGGER_SCHEDULE
 from .llm import ai_block
 from .policy import CHANNEL_SLACK
 
@@ -47,6 +51,12 @@ _CODE_PART = re.compile(r"cpe:2\.3:[^\s()]+|\([^()]*\)")
 # 코드 밖에 남은 텍스트에 이 문자가 있으면 mrkdwn 서식(굵게, 기울임, 취소선, 이모지)이 될 수 있어 코드로 감싼다
 _MRKDWN_SPECIAL = re.compile(r"[*_~`:]")
 RULES_DEMOTED_SHOWN = 10  # 규칙 변경 요약에 이름을 적는 "이전 확정에서 바뀐 쌍" 수
+# 표시용 한국 시각. 고정 오프셋이라 tzdata가 없는 환경(Windows)에서도 같다. 기록(state·runs·dashboard)은 UTC 그대로다.
+KST = timezone(timedelta(hours=9), "KST")
+_WEEKDAYS = "월화수목금토일"
+TRIGGER_LABELS = {TRIGGER_SCHEDULE: "예약", TRIGGER_EXTERNAL: "외부 예약", TRIGGER_MANUAL: "수동", TRIGGER_LOCAL: "로컬"}
+RUN_HEADER_TITLE = "vuln-radar 스캔"
+DASHBOARD_BUTTON = "대시보드 열기"
 _LOG = logging.getLogger(__name__)
 _HTTP_LOG = logging.getLogger("urllib3.connectionpool")
 
@@ -70,17 +80,22 @@ class NotifierError(RuntimeError):
 
 
 class Notifier(ABC):
+    # run: 이번 실행 정보. 주면 미리보기 맨 앞에 시각을, 알림 맨 아래 줄에 스캔 시각·실행 번호를 붙인다.
     @abstractmethod
-    def render_alerts(self, alerts: Sequence[Alert]) -> list[OutgoingMessage]:
+    def render_alerts(self, alerts: Sequence[Alert], run: RunInfo | None = None) -> list[OutgoingMessage]:
         """알림을 채널의 메시지 형식으로 변환한다."""
 
     @abstractmethod
-    def render_baseline(self, notice: BaselineNotice) -> list[OutgoingMessage]:
+    def render_baseline(self, notice: BaselineNotice, run: RunInfo | None = None) -> list[OutgoingMessage]:
         """기준선 요약을 채널의 메시지 형식으로 변환한다."""
 
     @abstractmethod
-    def render_rules_change(self, notice: RulesChangeNotice) -> list[OutgoingMessage]:
+    def render_rules_change(self, notice: RulesChangeNotice, run: RunInfo | None = None) -> list[OutgoingMessage]:
         """매칭 규칙 버전이 바뀐 첫 실행의 전환·제외 요약을 채널의 메시지 형식으로 변환한다."""
+
+    @abstractmethod
+    def render_run_header(self, header: RunHeader) -> list[OutgoingMessage]:
+        """보낼 메시지가 있는 실행의 맨 앞에 보내는 머리 메시지(실행 시각·종류·번호·알림 수)."""
 
     @abstractmethod
     def deliver(self, messages: Sequence[OutgoingMessage]) -> DeliveryReport:
@@ -113,6 +128,62 @@ def evidence_mrkdwn(evidence: str) -> str:
         position = found.end()
     parts.append(_plain_mrkdwn(evidence[position:]))
     return "".join(parts)
+
+
+def to_kst(value: datetime) -> datetime:
+    return value.astimezone(KST)
+
+
+def preview_stamp(run: RunInfo) -> str:
+    """미리보기(휴대폰 알림 배너) 맨 앞에 붙이는 실행 시각. 예: [12/15 09:21]"""
+    return f"[{to_kst(run.started_at):%m/%d %H:%M}]"
+
+
+def run_title(run: RunInfo) -> str:
+    """머리 메시지 제목(이모지 빼고). 예: vuln-radar 스캔 · 2026-12-15(화) 09:21 KST"""
+    at = to_kst(run.started_at)
+    return f"{RUN_HEADER_TITLE} · {at:%Y-%m-%d}({_WEEKDAYS[at.weekday()]}) {at:%H:%M} KST"
+
+
+def run_summary(header: RunHeader) -> str:
+    """머리 메시지 본문 한 줄. 예: 외부 예약 09:17 슬롯 · 실행 #17 · 알림 3건(긴급 1·높음 2) · 새 매칭 2
+
+    슬롯은 예약·외부 예약이고 예정 시각을 알 때만, 실행 번호는 있을 때만 넣는다. 슬롯이 실행 날짜(KST)와 다르면 날짜도 적는다.
+    """
+    run = header.run
+    kind = TRIGGER_LABELS.get(run.trigger, run.trigger)
+    if run.slot is not None and run.trigger in SLOT_TRIGGERS:
+        slot = to_kst(run.slot)
+        when = f"{slot:%H:%M}" if slot.date() == to_kst(run.started_at).date() else f"{slot:%m/%d %H:%M}"
+        parts = [f"{kind} {when} 슬롯"]
+    else:
+        parts = [kind]
+    if run.number is not None:
+        parts.append(f"실행 #{run.number}")
+    if header.baseline is not None:
+        parts.append(f"기준선 {header.baseline}건 기록")
+    else:
+        by_priority = "·".join(
+            f"{PRIORITY_LABELS[level]} {header.alerts[level]}" for level in PRIORITY_ORDER if header.alerts.get(level))
+        parts.append(f"알림 {sum(header.alerts.values())}건" + (f"({by_priority})" if by_priority else ""))
+        parts.append(f"새 매칭 {header.new_matches}")
+    if header.rules_change:
+        parts.append("매칭 규칙 변경 요약")
+    return " · ".join(parts)
+
+
+def alert_context(alert: Alert, run: RunInfo | None) -> str:
+    """알림 맨 아래 한 줄. 예: NVD 공개 2026-12-10 · KEV 등록 2026-12-12 · 스캔 12/15 09:21 KST · #17. 값이 없는 칸은 뺀다."""
+    parts = []
+    if alert.published is not None:
+        parts.append(f"NVD 공개 {alert.published.isoformat()}")
+    if alert.kev_date_added is not None:
+        parts.append(f"KEV 등록 {alert.kev_date_added.isoformat()}")
+    if run is not None:
+        parts.append(f"스캔 {to_kst(run.started_at):%m/%d %H:%M} KST")
+        if run.number is not None:
+            parts.append(f"#{run.number}")
+    return " · ".join(parts)
 
 
 class _Escaped(str):
@@ -158,6 +229,8 @@ def _truncate(text: str, limit: int) -> str:
 def _block_chars(block: dict) -> int:
     if block["type"] == "actions":
         return sum(len(item["text"]["text"]) for item in block["elements"])
+    if block["type"] == "context":
+        return sum(len(item["text"]) for item in block["elements"])
     if "fields" in block:
         return sum(len(field["text"]) for field in block["fields"])
     return len(block.get("text", {}).get("text", ""))
@@ -238,7 +311,7 @@ class SlackNotifier(Notifier):
         if fields:
             yield {"type": "section", "fields": fields}
 
-    def _alert_blocks(self, alert: Alert) -> Iterator[dict]:
+    def _alert_blocks(self, alert: Alert, run: RunInfo | None = None) -> Iterator[dict]:
         match, priority, asset = alert.match, alert.priority, alert.asset
         label = PRIORITY_LABELS[priority.priority]
         status = MATCH_LABELS[match.status]
@@ -284,10 +357,16 @@ class SlackNotifier(Notifier):
                 "url": alert.nvd_url,
             }],
         }
+        context = alert_context(alert, run)
+        if context:
+            # 날짜·시각·번호는 데이터에서만 만든다(LLM 요약 블록과 섞지 않는다).
+            yield {"type": "context", "elements": [_mrkdwn(_truncate(escape_slack(context), 2000))]}
 
     def _message(
-        self, blocks: list[dict], keys: tuple[tuple[str, str], ...], preview: str
+        self, blocks: list[dict], keys: tuple[tuple[str, str], ...], preview: str, run: RunInfo | None = None
     ) -> OutgoingMessage:
+        if run is not None:
+            preview = f"{preview_stamp(run)} {preview}"
         remaining = self._max_message_chars - sum(map(_block_chars, blocks))
         return OutgoingMessage(
             payload={
@@ -301,7 +380,7 @@ class SlackNotifier(Notifier):
             preview=preview,
         )
 
-    def render_alerts(self, alerts: Sequence[Alert]) -> list[OutgoingMessage]:
+    def render_alerts(self, alerts: Sequence[Alert], run: RunInfo | None = None) -> list[OutgoingMessage]:
         messages = []
         blocks = []
         previews = {}
@@ -309,11 +388,11 @@ class SlackNotifier(Notifier):
 
         def flush() -> None:
             nonlocal blocks, previews, size
-            messages.append(self._message(blocks, tuple(previews), "\n".join(previews.values())))
+            messages.append(self._message(blocks, tuple(previews), "\n".join(previews.values()), run))
             blocks, previews, size = [], {}, 0
 
         for alert in alerts:
-            alert_blocks = list(self._alert_blocks(alert))
+            alert_blocks = list(self._alert_blocks(alert, run))
             alert_size = sum(map(_block_chars, alert_blocks))
             preview = (
                 f"[{PRIORITY_LABELS[alert.priority.priority]}] {alert.match.cve_id} "
@@ -338,7 +417,7 @@ class SlackNotifier(Notifier):
             flush()
         return messages
 
-    def render_baseline(self, notice: BaselineNotice) -> list[OutgoingMessage]:
+    def render_baseline(self, notice: BaselineNotice, run: RunInfo | None = None) -> list[OutgoingMessage]:
         title = ":card_index_dividers: vuln-radar 기준선 기록"
         counts = ", ".join(
             f"{PRIORITY_LABELS[level]} {notice.by_priority.get(level, 0)}" for level in PRIORITY_ORDER
@@ -351,9 +430,9 @@ class SlackNotifier(Notifier):
         blocks = [_header(title, self._block_budget), *self._sections(escape_slack(summary))]
         if len(blocks) > self._max_blocks or sum(map(_block_chars, blocks)) > self._block_budget:
             raise NotifierError("Slack message limits cannot fit the baseline notice")
-        return [self._message(blocks, (), preview)]
+        return [self._message(blocks, (), preview, run)]
 
-    def render_rules_change(self, notice: RulesChangeNotice) -> list[OutgoingMessage]:
+    def render_rules_change(self, notice: RulesChangeNotice, run: RunInfo | None = None) -> list[OutgoingMessage]:
         title = f":arrows_counterclockwise: vuln-radar 매칭 규칙 v{notice.from_version} → v{notice.to_version} 적용"
         confirmed = sum(notice.confirmed.values())
         excluded = sum(notice.excluded.values())
@@ -383,7 +462,24 @@ class SlackNotifier(Notifier):
         blocks = [_header(title, self._block_budget), *self._sections(escape_slack(summary))]
         if len(blocks) > self._max_blocks or sum(map(_block_chars, blocks)) > self._block_budget:
             raise NotifierError("Slack message limits cannot fit the rules change notice")
-        return [self._message(blocks, (), preview)]
+        return [self._message(blocks, (), preview, run)]
+
+    def render_run_header(self, header: RunHeader) -> list[OutgoingMessage]:
+        title = run_title(header.run)
+        summary = run_summary(header)
+        blocks = [_header(f":satellite_antenna: {title}", self._block_budget), *self._sections(escape_slack(summary))]
+        if header.run.dashboard_url:
+            blocks.append({
+                "type": "actions",
+                "elements": [{
+                    "type": "button",
+                    "text": {"type": "plain_text", "text": DASHBOARD_BUTTON},
+                    "url": header.run.dashboard_url,
+                }],
+            })
+        if len(blocks) > self._max_blocks or sum(map(_block_chars, blocks)) > self._block_budget:
+            raise NotifierError("Slack message limits cannot fit the run header")
+        return [self._message(blocks, (), f"{RUN_HEADER_TITLE} · {summary}", header.run)]
 
     def _redact(self, text: str) -> str:
         for secret in self._secrets:

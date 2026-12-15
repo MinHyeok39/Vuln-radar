@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 SOURCE_KEV = "kev"
@@ -466,6 +466,8 @@ class Alert:
     - ``previous_priority``, ``previous_status``: 이 쌍에 대해 이전에 기록된 등급과 매칭 상태.
       둘 다 None이면 처음 알리는 것이고, 있으면 등급 상승이나 확인 필요 → 확정으로 다시 알리는 것이다.
     - ``ai_summary``: LLM 요약(참고용). 긴급·높음 알림에만 붙고, 없거나 실패하면 None.
+    - ``published``: NVD 공개일(UTC 날짜), ``kev_date_added``: KEV 등록일. 알림 맨 아래 줄에 쓰고, 없으면 None(그 칸을 뺀다).
+      시각이 있는 값을 주면 UTC 날짜로 바꾼다.
     """
 
     match: MatchResult
@@ -475,8 +477,12 @@ class Alert:
     previous_priority: str | None = None
     previous_status: str | None = None
     ai_summary: AiSummary | None = None
+    published: date | None = None
+    kev_date_added: date | None = None
 
     def __post_init__(self) -> None:
+        self.published = _utc_date(self.published, "published")
+        self.kev_date_added = _utc_date(self.kev_date_added, "kev_date_added")
         if self.match.cve_id != self.priority.cve_id:
             raise ValueError("alert match and priority must be for the same CVE")
         if self.match.asset_id != self.asset.id:
@@ -501,6 +507,68 @@ class Alert:
     @property
     def nvd_url(self) -> str:
         return NVD_DETAIL_URL.format(cve_id=self.match.cve_id)
+
+
+def _utc_date(value: Any, name: str) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.utcoffset() is None:
+            raise ValueError(f"{name} must be timezone-aware")
+        return value.astimezone(UTC).date()
+    if not isinstance(value, date):
+        raise ValueError(f"{name} must be a date")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class RunInfo:
+    """이번 실행의 표시용 정보. 슬랙 머리 메시지, 알림 맨 아래 줄, 미리보기 앞 시각에 쓴다. 모두 데이터에서 만든다.
+
+    - ``started_at``: 실행 시작 시각(파이프라인 now, 시간대 있는 값). 기록은 UTC 그대로이고 표시할 때만 KST로 바꾼다.
+    - ``trigger``: 실행 방식(dashboard.TRIGGERS: schedule, external, manual, local).
+    - ``slot``: 예약·외부 예약 실행의 예정 시각. 모르거나 검사에 어긋났으면 None.
+    - ``number``: GitHub Actions 실행 번호(GITHUB_RUN_NUMBER). 없으면 None.
+    - ``dashboard_url``: 머리 메시지의 "대시보드 열기" 버튼 주소(config.yaml notify.dashboard_url). 없으면 버튼을 뺀다.
+    """
+
+    started_at: datetime
+    trigger: str
+    slot: datetime | None = None
+    number: int | None = None
+    dashboard_url: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("started_at", "slot"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, datetime) or value.utcoffset() is None):
+                raise ValueError(f"{name} must be a timezone-aware datetime")
+        if self.number is not None and (isinstance(self.number, bool) or not isinstance(self.number, int)
+                                        or self.number < 1):
+            raise ValueError("run number must be a positive int")
+        if self.dashboard_url is not None and not self.dashboard_url.startswith("https://"):
+            raise ValueError("dashboard_url must start with https://")
+
+
+@dataclass(slots=True)
+class RunHeader:
+    """보낼 메시지가 있는 실행의 맨 앞에 보내는 머리 메시지 한 건.
+
+    - ``alerts``: 이번 실행의 알림 수(우선순위별, PRIORITY_* 키). ``new_matches``: 그중 새 매칭(재알림이 아닌 것) 수.
+    - ``baseline``: 첫 실행(기준선)이면 기록한 쌍 수, 아니면 None.
+    - ``rules_change``: 매칭 규칙 변경 요약을 같이 보내는지.
+    """
+
+    run: RunInfo
+    alerts: dict[str, int] = field(default_factory=dict)
+    new_matches: int = 0
+    baseline: int | None = None
+    rules_change: bool = False
+
+    def __post_init__(self) -> None:
+        for priority in self.alerts:
+            if priority not in PRIORITY_LABELS:
+                raise ValueError(f"unknown priority: {priority!r}")
 
 
 @dataclass(slots=True)

@@ -280,14 +280,16 @@ class RunRecord:
     def fail(self, stage: str) -> None:
         self.result, self.error = RESULT_FAILURE, stage
 
-    def to_dict(self) -> dict[str, Any]:
+    def slot(self) -> tuple[datetime | None, int | None]:
+        """예정 시각과 지연(초). 예약은 cron에서, 외부 예약은 검사를 통과한 예정 시각에서. 그 밖이나 모르면 (None, None)."""
         if self.trigger == TRIGGER_SCHEDULE:
-            scheduled_for, delay = schedule_delay(self.schedule, self.started_at)
-        elif self.trigger == TRIGGER_EXTERNAL and self.scheduled_for is not None:
-            scheduled_for = self.scheduled_for
-            delay = int((self.started_at - scheduled_for).total_seconds())
-        else:
-            scheduled_for, delay = None, None
+            return schedule_delay(self.schedule, self.started_at)
+        if self.trigger == TRIGGER_EXTERNAL and self.scheduled_for is not None:
+            return self.scheduled_for, int((self.started_at - self.scheduled_for).total_seconds())
+        return None, None
+
+    def to_dict(self) -> dict[str, Any]:
+        scheduled_for, delay = self.slot()
         return {
             "number": self.number,
             "trigger": self.trigger,

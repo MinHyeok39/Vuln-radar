@@ -133,7 +133,7 @@ def test_later_run_counts_new_matches_alerts_and_keeps_unmatched_records(tmp_pat
 
     run = _read(tmp_path, "runs.json")["runs"][-1]
     assert run["trigger"] == "manual" and run["scheduled_for"] is None and run["delay_seconds"] is None
-    assert run["new_matches"] == 1 and run["alerts"] == 1 and run["alerts_sent"] == 1 and run["messages_sent"] == 1
+    assert run["new_matches"] == 1 and run["alerts"] == 1 and run["alerts_sent"] == 1 and run["messages_sent"] == 2  # 머리 메시지 + 알림
     assert run["realerts"] == 0 and run["baseline"] is False
 
     items = {(i["cve_id"], i["asset"]["id"]): i for i in _read(tmp_path, "dashboard.json")["items"]}

@@ -366,12 +366,14 @@ def test_rules_change_sends_one_summary_instead_of_transition_alerts(tmp_path, w
     slack.payloads.clear()
     lines = []
     assert _run(tmp_path, lines) == 0
-    assert len(slack.payloads) == 2
-    summary = json.dumps(slack.payloads[0], ensure_ascii=False)
+    assert len(slack.payloads) == 3
+    header = json.dumps(slack.payloads[0], ensure_ascii=False)
+    assert "vuln-radar 스캔" in header and "알림 1건(높음 1) · 새 매칭 1 · 매칭 규칙 변경 요약" in header
+    summary = json.dumps(slack.payloads[1], ensure_ascii=False)
     assert "매칭 규칙 v1 → v2" in summary and "확인 필요 → 확정 1건(긴급 1)" in summary
     assert "제외 1건(벤더 목록에 없음 1)" in summary and f"{FORTI} (fw-01)" in summary
     assert "새 매칭 알림 1건" in summary
-    alert = json.dumps(slack.payloads[1], ensure_ascii=False)
+    alert = json.dumps(slack.payloads[2], ensure_ascii=False)
     assert new in alert and FORTI not in alert
     entries = _entries(tmp_path)
     assert entries[(FORTI, "fw-01")]["status"] == "confirmed" and entries[(FORTI, "fw-01")]["notified_at"] is None
@@ -392,7 +394,7 @@ def test_later_transition_alerts_normally_once_rules_are_current(tmp_path, world
     slack.payloads.clear()
     assert _run(tmp_path, []) == 0
     body = json.dumps(slack.payloads, ensure_ascii=False)
-    assert len(slack.payloads) == 1 and "재알림" in body and "매칭 규칙" not in body
+    assert len(slack.payloads) == 2 and "재알림" in body and "매칭 규칙" not in body
 
 
 def test_failed_rules_summary_writes_nothing_and_retries(tmp_path, world, slack):
@@ -400,15 +402,17 @@ def test_failed_rules_summary_writes_nothing_and_retries(tmp_path, world, slack)
     _downgrade_rules(tmp_path, **{f"{FORTI}|fw-01": "review"})
     before = (tmp_path / "state" / "state.json").read_text(encoding="utf-8")
     slack.payloads.clear()
-    slack.statuses = [400]
-    lines = []
-    assert _run(tmp_path, lines) == 1
-    assert any("규칙 변경 요약 전송 실패" in line for line in lines)
-    assert (tmp_path / "state" / "state.json").read_text(encoding="utf-8") == before
+    # 머리 메시지에서 실패해도, 머리 메시지는 나갔는데 요약에서 실패해도 기록을 쓰지 않는다.
+    for statuses in ([400], [200, 400]):
+        slack.statuses = statuses
+        lines = []
+        assert _run(tmp_path, lines) == 1
+        assert any("규칙 변경 요약 전송 실패" in line for line in lines)
+        assert (tmp_path / "state" / "state.json").read_text(encoding="utf-8") == before
     slack.statuses = []
     slack.payloads.clear()
     assert _run(tmp_path, []) == 0
-    assert "매칭 규칙 v1 → v2" in json.dumps(slack.payloads[0], ensure_ascii=False)
+    assert "매칭 규칙 v1 → v2" in json.dumps(slack.payloads[1], ensure_ascii=False)
 
 
 def test_dry_run_previews_rules_summary_without_writing(tmp_path, world, slack):
@@ -452,7 +456,7 @@ def test_rules_summary_names_previously_confirmed_pairs_that_were_excluded(tmp_p
     _put_cache(tmp_path, _windows_10_only())
     slack.payloads.clear()
     assert _run(tmp_path, []) == 0
-    summary = json.dumps(slack.payloads[0], ensure_ascii=False)
+    summary = json.dumps(slack.payloads[1], ensure_ascii=False)
     assert f"이전 확정에서 바뀐 쌍 1건(근거는 대시보드): {WINDOWS} (os-01, 벤더 목록에 없음)" in summary
     assert (WINDOWS, "os-01") not in _entries(tmp_path)
 

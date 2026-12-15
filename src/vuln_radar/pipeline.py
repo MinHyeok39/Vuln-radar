@@ -22,6 +22,10 @@
 - 매칭 규칙 버전(matcher.MATCH_RULES_VERSION)이 기록(state.json match_rules)과 다르면, 그 첫 실행의 확인 필요 → 확정
   전환과 제외는 건별로 알리지 않고 요약 메시지 1건으로 알린다(기준선 공지처럼). 새 쌍은 평소대로 알린다.
   요약 전송에 실패하면 기록을 쓰지 않고 다음 실행에서 다시 요약한다.
+- 슬랙 표시 시각: 보낼 메시지가 있는 실행은 맨 앞에 머리 메시지 1건(실행 시각 KST, 실행 종류·슬롯, 실행 번호, 알림 수,
+  config.yaml notify.dashboard_url이 있으면 "대시보드 열기" 버튼)을 보낸다. 알림마다 맨 아래에 NVD 공개일·KEV 등록일·스캔
+  시각·실행 번호 한 줄, 모든 메시지의 미리보기 맨 앞에 "[MM/DD HH:MM]"을 붙인다. 시각은 이 실행의 now 하나를 KST로 바꿔
+  쓴다(기록은 UTC 그대로).
 - LLM 요약(2단계): GEMINI_API_KEY가 있으면 이번 실행에서 나갈 긴급·높음 알림의 CVE마다 한국어 요약과 조치를
   "AI 요약(참고용)" 블록으로 붙인다(llm.py). 결과는 llm_cache.json에 CVE별로 30일 저장하고 재알림 때 다시 쓴다.
   키가 없거나 호출·검증에 실패하면 요약 없이 기존 알림 그대로. dry-run도 요약은 만들되 저장하지 않는다.
@@ -90,6 +94,8 @@ from .models import (
     MatchResult,
     PriorityResult,
     RulesChangeNotice,
+    RunHeader,
+    RunInfo,
     VulnRecord,
 )
 from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
@@ -123,9 +129,17 @@ def _summary(records: list[VulnRecord]) -> str | None:
     return None
 
 
+def _alert_dates(records: list[VulnRecord]):
+    """알림 맨 아래 줄에 쓸 (NVD 공개 시각, KEV 등록일). KEV 등록일은 KEV 피드를 먼저, 없으면 NVD cisaExploitAdd."""
+    published = next((r.published for r in records if r.source == SOURCE_NVD and r.published is not None), None)
+    kev_added = next((r.kev_date_added for r in records if r.source == SOURCE_KEV and r.kev_date_added is not None),
+                     None) or next((r.kev_date_added for r in records if r.kev_date_added is not None), None)
+    return published, kev_added
+
+
 def render_text(payload: dict) -> str:
     """dry-run 출력용: 슬랙 Block Kit payload를 사람이 읽을 평문으로 펼친다(이스케이프된 그대로)."""
-    lines: list[str] = []
+    lines: list[str] = [f"(미리보기) {payload['text'].splitlines()[0]}"] if payload.get("text") else []
     for block in payload.get("blocks", []):
         kind = block.get("type")
         if kind == "header":
@@ -136,6 +150,8 @@ def render_text(payload: dict) -> str:
             lines.append(block["text"]["text"])
         elif kind == "actions":
             lines.extend(f"  [버튼] {el['text']['text']} -> {el.get('url', '')}" for el in block["elements"])
+        elif kind == "context":
+            lines.append("  " + " ".join(el["text"] for el in block["elements"]))
         elif kind == "divider":
             lines.append("  ────────")
     return "\n".join(lines) if lines else payload.get("text", "")
@@ -395,6 +411,10 @@ def _execute(
         log.fail("기록 파일 오류")
         return 1
     notifier = _preview_notifier(policy.channel) if dry_run else create_notifier(policy.channel, environ=environ)
+    slot, _ = log.slot()
+    run_info = RunInfo(started_at=now, trigger=log.trigger, slot=slot,
+                       number=log.number if log.number and log.number > 0 else None,
+                       dashboard_url=policy.dashboard_url)
 
     # 1. 수집. 하나라도 실패하면 알리지도 기록하지도 않는다.
     nvd_start, nvd_basis = nvd_window_start(state, now, hours)
@@ -530,11 +550,13 @@ def _execute(
         records_by_cve.setdefault(record.cve_id, []).append(record)
 
     def to_alert(m: MatchResult, p: PriorityResult, previous) -> Alert:
+        published, kev_added = _alert_dates(records_by_cve.get(m.cve_id, []))
         return Alert(
             match=m, priority=p, asset=assets_by_id[m.asset_id],
             summary=_summary(records_by_cve.get(m.cve_id, [])),
             previous_priority=previous.priority if previous else None,
             previous_status=previous.status if previous else None,
+            published=published, kev_date_added=kev_added,
         )
 
     llm_cache_path = Path(state_path).parent / LLM_CACHE_FILE
@@ -560,6 +582,7 @@ def _execute(
                 out(f"[LLM] 요약 저장(llm_cache.json) 실패: {type(exc).__name__}. 알림은 계속 보낸다")
         return annotated
 
+    rules_messages: list = []
     if decision.baseline:
         by_priority = decision.counts_by_priority()
         notice = BaselineNotice(
@@ -567,22 +590,31 @@ def _execute(
             by_priority={k: by_priority[k] for k in PRIORITY_ORDER if by_priority.get(k)},
             recorded_at=now,
         )
-        messages = notifier.render_baseline(notice)
+        messages = notifier.render_baseline(notice, run_info)
+        header = RunHeader(run_info, baseline=notice.total)
         alerts: list[Alert] = []
         log.alerts = log.realerts = 0
         out(f"[기록] 첫 실행: 알림 없이 기준선 {notice.total}건 기록, 요약 메시지 {len(messages)}건")
     else:
         alerts = sorted((to_alert(m, p, prev) for m, p, prev in decision.to_notify), key=_alert_sort_key)
         alerts = summarize(alerts)
-        messages = notifier.render_alerts(alerts) if alerts else []
+        messages = notifier.render_alerts(alerts, run_info) if alerts else []
         repeats = sum(1 for a in alerts if a.is_repeat)
+        header = RunHeader(run_info, alerts=dict(Counter(a.priority.priority for a in alerts)),
+                           new_matches=len(alerts) - repeats, rules_change=rules_changed)
         log.alerts, log.realerts = len(alerts), repeats
         out(f"[알림] 대상 {len(alerts)}건(새 매칭 {len(alerts) - repeats}, 재알림 {repeats}), 메시지 {len(messages)}건")
         if rules_changed:
             notice, transitions = _rules_notice(state, decision.pairs, excluded_keys, reasons, len(alerts))
-            messages = notifier.render_rules_change(notice) + messages
+            rules_messages = notifier.render_rules_change(notice, run_info)
+            messages = rules_messages + messages
             out(f"[규칙] 요약: 확인 필요 → 확정 {len(transitions)}건, 제외 {sum(notice.excluded.values())}건, "
                 f"확인 필요 {notice.review}건")
+
+    # 보낼 메시지가 있으면 맨 앞에 실행 머리 메시지(규칙 변경·기준선 요약보다 앞).
+    header_messages = notifier.render_run_header(header) if messages else []
+    messages = header_messages + messages
+    summary_end = len(header_messages) + len(rules_messages)  # 여기까지 보내야 규칙 변경 요약이 나간 것
 
     if dry_run:
         out("\n[dry-run] 보내지 않음. 기록도 쓰지 않음.")
@@ -595,7 +627,7 @@ def _execute(
                 key=_alert_sort_key,
             )
             out(f"\n[참고] 기준선이 아니었다면 알림 대상 {len(would)}건. 앞 {preview_limit}건 메시지:")
-            samples = [notifier.render_alerts([alert])[0] for alert in summarize(would[:preview_limit])]
+            samples = [notifier.render_alerts([alert], run_info)[0] for alert in summarize(would[:preview_limit])]
             for index, message in enumerate(samples, 1):
                 out(f"--- 예시 메시지 {index} ---\n{render_text(message.payload)}")
         return 0
@@ -610,7 +642,7 @@ def _execute(
             log.fail("전송 실패")
             return 1
         delivered: set[tuple[str, str]] = set()
-    elif rules_changed and report.sent_messages == 0 and report.error is not None:
+    elif rules_changed and report.sent_messages < summary_end and report.error is not None:
         out(f"규칙 변경 요약 전송 실패({report.error}). 기록을 쓰지 않고 다음 실행에서 다시 요약한다.")
         log.alerts_sent = 0
         log.fail("전송 실패")
