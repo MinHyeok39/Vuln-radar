@@ -225,6 +225,13 @@ __marimo__/
 .bot-state/
 # 대시보드 데이터는 bot-state에만 둔다(로컬 미리보기용 복사본 커밋 방지)
 site/data/
+# 대시보드 아이콘 원본은 brand/에만 둔다(scripts/brand_icons.sh로 site/에 복사한 미리보기용 사본 커밋 방지)
+/site/favicon.svg
+/site/favicon.ico
+/site/apple-touch-icon.png
+/site/icon.svg
+# 배포용으로 묶은 사이트(scripts/assemble_site.sh 결과)
+/_site/
 
 # promptfoo 실행 결과(호출 기록, 모드별 결과). 아티팩트로만 남긴다
 promptfoo/results/

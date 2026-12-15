@@ -223,9 +223,14 @@ button {
 }
 
 .brand-mark {
+  display: block;
   width: 30px;
   height: 30px;
   flex: none;
+}
+
+.ns-probe {
+  display: none;
 }
 
 .icon-btn {
@@ -265,21 +270,6 @@ button {
 
 .ico-danger {
   color: var(--urgent);
-}
-
-.bm-ring {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1.6;
-}
-
-.bm-sweep {
-  fill: var(--accent);
-  opacity: 0.85;
-}
-
-.bm-dot {
-  fill: var(--tx);
 }
 
 .brand-name {

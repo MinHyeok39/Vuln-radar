@@ -8,8 +8,8 @@
 "use strict";
 
 (function () {
-  // SVG 이름공간은 index.html의 로고 <svg>에서 읽는다. 코드에 외부 주소 문자열을 두지 않기 위해서다.
-  const SVG_NS = document.querySelector(".brand-mark").namespaceURI;
+  // SVG 이름공간은 index.html의 빈 <svg class="ns-probe">에서 읽는다. 코드에 외부 주소 문자열을 두지 않기 위해서다.
+  const SVG_NS = document.querySelector("svg.ns-probe").namespaceURI;
 
   const PRIORITIES = ["urgent", "high", "medium", "unscored", "low"];
   const PRIORITY_LABEL = { urgent: "긴급", high: "높음", medium: "보통", unscored: "평가 전", low: "낮음" };

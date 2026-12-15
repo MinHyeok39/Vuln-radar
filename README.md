@@ -1,4 +1,4 @@
-# vuln-radar
+# <img src="brand/icon.svg" alt="vuln-radar" width="72" height="72" align="middle"> vuln-radar
 
 신규 취약점(CISA KEV, NVD API 2.0, FIRST EPSS)을 수집해 가상 소규모 회사의 자산 목록과 맞추고
 슬랙으로 알리는 봇. GitHub Actions가 3시간마다 17분에(UTC 0:17, 3:17, …, 21:17. 한국 시간도 0:17, 3:17, …, 21:17)
@@ -262,8 +262,11 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
   스크립트·스타일·글꼴·데이터 요청은 같은 출처만)로 외부·인라인 스크립트를 막고, 링크는 CVE ID 형식을 확인한
   nvd.nist.gov 주소만 만든다.
 - `site/data/sample/`은 화면 개발용 예시 데이터다(실제 bot-state 기록 기반, XSS 확인용 항목 포함). 배포에는 넣지 않는다.
-- 로컬에서 보기: `site/`를 복사한 폴더에 `data/`로 두 JSON을 넣고 `python -m http.server --bind 127.0.0.1`로 연다
-  (file://로 열면 fetch가 막힌다).
+- 로컬에서 보기: `site/data/`에 두 JSON을 넣고 `bash scripts/brand_icons.sh site`로 아이콘 4개를 복사한 뒤
+  `python -m http.server --bind 127.0.0.1 -d site`로 연다(file://로 열면 fetch가 막힌다). 두 JSON과 아이콘 사본은
+  .gitignore로 커밋되지 않는다.
+- 로고·파비콘: 원본은 `brand/` 하나뿐(사이드바 로고 `icon.svg`, 파비콘 `favicon.svg`·`favicon.ico`, `apple-touch-icon.png`).
+  배포 때 `scripts/assemble_site.sh`가 사이트 최상위로 복사한다. `site/`에는 사본을 커밋하지 않는다.
 
 ## 2단계: LLM 요약과 보안 테스트
 

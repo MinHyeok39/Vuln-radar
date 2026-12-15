@@ -286,7 +286,9 @@ def test_icons_are_local_svg_paths_and_decorative():
     body = re.search(r"function icon\(name, cls\) \{(.+?)\n  \}", js, re.S).group(1)
     for expected in ('"stroke-width": 1.8', 'stroke: "currentColor"', '"aria-hidden": "true"', 'fill: "none"'):
         assert expected in body
-    assert ".svg" not in js and ".svg" not in html and "<use" not in html  # 아이콘 파일·스프라이트를 읽지 않는다
+    # 선 아이콘은 파일·스프라이트를 읽지 않는다. .svg 파일은 brand/에서 온 파비콘·로고 두 개뿐
+    assert ".svg" not in js and "<use" not in html
+    assert re.findall(r'"([^"]+\.svg)"', html) == ["favicon.svg", "icon.svg"]
     css = _site_text(".css")["style.css"]
     assert re.search(r"\.ico-nav \{\s+width: 20px;\s+height: 20px;", css)
     assert re.search(r"\.ico-danger \{\s+color: var\(--urgent\);", css)
