@@ -17,6 +17,11 @@
 # 예정 시각을 적어 실행 기록 복원(backfill.py)이 Actions API에서 구분하게 한다.
 # 실물 자산: 스캔 전에 demo/compose.yaml(web-01 httpd, ssh-01 OpenSSH 소스 빌드)을 127.0.0.1에 띄우고, 스캔의 자동 확인
 # (assets.yaml discover)이 배너에서 버전을 읽는다. 컨테이너가 안 떠도 스캔은 선언값으로 계속하고, 끝나면 항상 내린다.
+# 실행 스위치(Settings → Secrets and variables → Actions → Variables. 없으면 기본값, 다른 값이면 수집 전에 실패):
+#   PUBLISH_MODE  pages(기본) Pages 배포 | artifact 같은 사이트를 실행 아티팩트로만 | off 대시보드 출력 없음.
+#                 artifact·off면 슬랙 머리 메시지의 대시보드 버튼을 뺀다(docs/commercial-path.md).
+#   DEMO_ASSETS   on(기본) 데모 컨테이너를 띄우고 내림 | off 건너뜀(assets.yaml discover가 가리키는 실제 서버를 확인.
+#                 예: 내부망 self-hosted runner).
 name: scan
 run-name: >-
   ${{ github.event_name == 'workflow_dispatch' && inputs.source == 'external'
@@ -56,10 +61,26 @@ jobs:
     permissions:
       contents: write
       actions: read   # 실행 기록(runs.json)용 Actions 실행 목록 조회
+    env:
+      PUBLISH_MODE: ${{ vars.PUBLISH_MODE || 'pages' }}
+      DEMO_ASSETS: ${{ vars.DEMO_ASSETS || 'on' }}
     steps:
       # 예약 시각 대비 지연 계산용(runs.json). 가능한 한 일찍 잰다.
       - name: Record start time
         run: echo "RUN_STARTED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      # 실행 스위치 확인. 모르는 값이면 아무것도 수집하지 않고 실패한다(값은 출력하지 않는다).
+      - name: Check run switches
+        run: |
+          case "$PUBLISH_MODE" in
+            pages|artifact|off) ;;
+            *) echo "::error::Variable PUBLISH_MODE는 pages, artifact, off 중 하나여야 함"; exit 1 ;;
+          esac
+          case "$DEMO_ASSETS" in
+            on|off) ;;
+            *) echo "::error::Variable DEMO_ASSETS는 on, off 중 하나여야 함"; exit 1 ;;
+          esac
+          echo "PUBLISH_MODE=$PUBLISH_MODE, DEMO_ASSETS=$DEMO_ASSETS"
 
       - uses: actions/checkout@v7.0.1
 
@@ -103,6 +124,7 @@ jobs:
       # 실물 자산 컨테이너. healthy가 될 때까지 기다린다(--wait, 최대 120초). 빌드까지 합쳐 5분이면 끊는다.
       # 실패해도 스캔은 계속한다(자동 확인이 선언값으로 대신).
       - name: Start demo assets
+        if: ${{ env.DEMO_ASSETS == 'on' }}
         continue-on-error: true
         timeout-minutes: 5
         run: docker compose -f demo/compose.yaml up -d --build --wait --wait-timeout 120
@@ -131,7 +153,7 @@ jobs:
           --scheduled-for "$RUN_SCHEDULED_FOR"
 
       - name: Stop demo assets
-        if: ${{ always() }}
+        if: ${{ always() && env.DEMO_ASSETS == 'on' }}
         continue-on-error: true
         run: docker compose -f demo/compose.yaml down --volumes --remove-orphans --timeout 5
 
@@ -159,11 +181,11 @@ jobs:
               commit -q -m "Update alert state ($(date -u +%Y-%m-%dT%H:%MZ))"
           git push origin HEAD:refs/heads/bot-state
 
-  # bot-state의 대시보드 데이터와 site/를 합쳐 GitHub Pages에 올린다. bot-state에서는 두 JSON만 가져온다
-  # (site/results/의 redteam 결과는 저장소에 커밋한 파일 그대로 올라간다).
+  # bot-state의 대시보드 데이터와 site/를 합쳐 GitHub Pages에 올린다(PUBLISH_MODE=pages). bot-state에서는 두 JSON만
+  # 가져온다(scripts/assemble_site.sh. site/results/의 redteam 결과는 저장소에 커밋한 파일 그대로 올라간다).
   deploy:
     needs: scan
-    if: ${{ !inputs.dry_run }}
+    if: ${{ !inputs.dry_run && (vars.PUBLISH_MODE || 'pages') == 'pages' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -177,20 +199,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - name: Assemble site
-        run: |
-          set -euo pipefail
-          mkdir -p _site/data
-          cp -R site/. _site/
-          rm -rf _site/data/sample   # 화면 개발용 예시 데이터는 올리지 않는다
-          if git ls-remote --exit-code --heads origin bot-state > /dev/null; then
-            git fetch --depth=1 origin +refs/heads/bot-state:refs/remotes/origin/bot-state
-            for f in dashboard.json runs.json; do
-              if git cat-file -e "origin/bot-state:$f" 2> /dev/null; then
-                git show "origin/bot-state:$f" > "_site/data/$f"
-              fi
-            done
-          fi
-          ls -la _site _site/data
+        run: bash scripts/assemble_site.sh
 
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
@@ -211,3 +220,24 @@ jobs:
       - id: deployment_retry
         if: ${{ steps.deployment.outcome == 'failure' }}
         uses: actions/deploy-pages@v5.0.1
+
+  # PUBLISH_MODE=artifact: Pages 대신 같은 사이트를 이 실행의 아티팩트로만 올린다(저장소 읽기 권한이 있는 사람만 받음).
+  site-artifact:
+    needs: scan
+    if: ${{ !inputs.dry_run && vars.PUBLISH_MODE == 'artifact' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Assemble site
+        run: bash scripts/assemble_site.sh
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: dashboard-site
+          path: _site
+          retention-days: 30
+          if-no-files-found: error

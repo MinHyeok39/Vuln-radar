@@ -443,4 +443,5 @@ def test_workflow_starts_assets_before_scan_and_always_stops():
     # 실물 자산 시작 + 스캔 단계가 job 제한보다 먼저 끝나 기록 저장 단계가 돈다
     scan_limit, job_limit = steps[scan]["timeout-minutes"], workflow["jobs"]["scan"]["timeout-minutes"]
     assert "85 || 25" in scan_limit and "95 || 35" in job_limit and 25 + steps[up]["timeout-minutes"] < 35
-    assert steps[down]["if"] == "${{ always() }}" and "down" in steps[down]["run"]
+    assert steps[down]["if"] == "${{ always() && env.DEMO_ASSETS == 'on' }}" and "down" in steps[down]["run"]
+    assert steps[up]["if"] == "${{ env.DEMO_ASSETS == 'on' }}"

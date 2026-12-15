@@ -88,7 +88,9 @@ def test_llm_page_reads_committed_results_and_recomputes_rates():
 def test_deploy_keeps_results_folder():
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "scan.yml").read_text(encoding="utf-8"))
     assemble = next(s for s in workflow["jobs"]["deploy"]["steps"] if s.get("name") == "Assemble site")
-    assert "cp -R site/. _site/" in assemble["run"]
-    assert "results" not in assemble["run"]  # 지우거나 bot-state로 덮어쓰지 않는다
+    assert assemble["run"] == "bash scripts/assemble_site.sh"
+    script = (ROOT / "scripts" / "assemble_site.sh").read_text(encoding="utf-8")
+    assert "cp -R site/. _site/" in script
+    assert "results" not in script  # 지우거나 bot-state로 덮어쓰지 않는다
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "site/data/" in ignore and not any(line.strip().startswith("site/results") for line in ignore)

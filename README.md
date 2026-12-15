@@ -6,6 +6,7 @@
 
 - 대시보드: https://minhyeok39.github.io/vuln-radar/
 - `assets.yaml`의 자산 목록은 테스트용 가상 회사 자산이며 실제 기업 정보가 아님.
+- 회사 사용 전환(Private 저장소, 대시보드 비공개, 사내 자산 확인 등): [docs/commercial-path.md](docs/commercial-path.md)
 
 ## 구조
 
@@ -236,9 +237,26 @@ LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, �
       API로 다시 만든다.
     - `GITHUB_TOKEN`과 `actions: read` 권한은 scan 작업의 이 단계에만 쓴다. 실패해도 스캔은 계속한다.
 - 배포: `scan.yml`의 deploy 작업이 `site/`(개발용 `site/data/sample` 제외)와 bot-state의 두 JSON을 합쳐 GitHub Pages에 올린다. dry-run이거나
-  scan이 실패하면 건너뛴다. deploy가 실패하면 실행 전체도 실패로 표시한다. 방금 올린 아티팩트를 못 찾는 일시 오류(#14, #19)에
+  scan이 실패하면 건너뛴다. deploy가 실패하면 실행 전체도 실패로 표시한다. 방금 올린 아티팩트를 못 찾는 일시 오류에
   대비해 deploy-pages만 30초 뒤 한 번 다시 하고, 다시 실패하면 그대로 실패다.
   Pages 켜기: Settings → Pages → Build and deployment → Source를 "GitHub Actions"로.
+- 사이트 묶기는 `scripts/assemble_site.sh` 하나를 Pages 배포와 아티팩트 업로드가 같이 씀.
+
+### 실행 스위치(Actions Variables)
+
+Settings → Secrets and variables → Actions → Variables. 값이 없으면 기본값, 모르는 값이면 수집 전에 실행 실패.
+
+| Variable | 값 | 동작 |
+|---|---|---|
+| `PUBLISH_MODE` | `pages`(기본) | 대시보드를 GitHub Pages에 배포 |
+| | `artifact` | 같은 사이트를 실행 아티팩트 `dashboard-site`(30일 보관)로만 올림. Pages 배포 없음 |
+| | `off` | 대시보드 출력 없음. `dashboard.json`을 쓰지 않음(알림 기록·실행 기록은 그대로 저장) |
+| `DEMO_ASSETS` | `on`(기본) | 데모 컨테이너(`demo/compose.yaml`)를 스캔 전에 띄우고 끝나면 내림 |
+| | `off` | 컨테이너 단계 건너뜀. 자동 확인은 `assets.yaml` `discover`가 가리키는 서버를 그대로 확인(예: 사내망 self-hosted runner) |
+
+- `artifact`·`off`면 슬랙 머리 메시지의 "대시보드 열기" 버튼 생략(열리지 않는 링크 방지)
+- `off`로 바꿔도 bot-state에 이미 있는 `dashboard.json`은 지우지 않음. 공개 배포는 멈춤
+- 회사 사용 전환 전체 순서: [docs/commercial-path.md](docs/commercial-path.md)
 - 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그(`default-src 'self'`,
   스크립트·스타일·글꼴·데이터 요청은 같은 출처만)로 외부·인라인 스크립트를 막고, 링크는 CVE ID 형식을 확인한
   nvd.nist.gov 주소만 만든다.

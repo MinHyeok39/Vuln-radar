@@ -340,6 +340,7 @@ def test_scan_workflow_permissions_and_restore_step():
     assert scan["permissions"] == {"contents": "write", "actions": "read"}
     assert deploy["permissions"] == {"contents": "read", "pages": "write", "id-token": "write"}
     assert deploy["needs"] == "scan" and "continue-on-error" not in deploy and "dry_run" in deploy["if"]
+    assert deploy["if"] == "${{ !inputs.dry_run && (vars.PUBLISH_MODE || 'pages') == 'pages' }}"
     names = [s.get("name") for s in scan["steps"]]
     history = scan["steps"][names.index("Update run history")]
     assert history["continue-on-error"] is True and "dry_run" in history["if"]
@@ -348,8 +349,9 @@ def test_scan_workflow_permissions_and_restore_step():
     assert all("GH_TOKEN" not in (s.get("env") or {}) for s in scan["steps"] if s is not history)
     assert "actions" not in deploy["permissions"]
     assemble = next(s for s in deploy["steps"] if s.get("name") == "Assemble site")
-    assert "rm -rf _site/data/sample" in assemble["run"]
-    assert "llm_cache" not in assemble["run"] and "state.json" not in assemble["run"]
+    script = (ROOT / "scripts" / "assemble_site.sh").read_text(encoding="utf-8")
+    assert assemble["run"] == "bash scripts/assemble_site.sh" and "rm -rf _site/data/sample" in script
+    assert "llm_cache" not in script and "state.json" not in script
 
 
 def test_deploy_retries_once_and_a_second_failure_stays_red():

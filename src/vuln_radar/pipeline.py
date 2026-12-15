@@ -26,6 +26,8 @@
   config.yaml notify.dashboard_url이 있으면 "대시보드 열기" 버튼)을 보낸다. 알림마다 맨 아래에 NVD 공개일·KEV 등록일·스캔
   시각·실행 번호 한 줄, 모든 메시지의 미리보기 맨 앞에 "[MM/DD HH:MM]"을 붙인다. 시각은 이 실행의 now 하나를 KST로 바꿔
   쓴다(기록은 UTC 그대로).
+- 게시 방식: 환경변수 PUBLISH_MODE(pages 기본 | artifact | off). artifact·off면 머리 메시지에 대시보드 버튼을 넣지 않고,
+  off면 dashboard.json도 쓰지 않는다(runs.json 실행 기록은 남긴다). 모르는 값이면 아무것도 수집하지 않고 실패한다.
 - 자산 버전 자동 확인: assets.yaml에 discover가 있는 자산은 수집 전에 실제 서비스 배너(HTTP Server 헤더, SSH 식별
   문자열)에서 버전을 읽어 이번 실행의 매칭에 쓴다(discovery.py, 5초 제한). 실패하면 선언값으로 계속하고 경고 한 줄만
   남긴다. 배포판 패키지 배너면 그 자산의 확정은 확인 필요로 낮춘다. 결과는 dashboard.json assets[].discovery에 남는다.
@@ -106,7 +108,7 @@ from .models import (
 )
 from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
 from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
-from .policy import CHANNEL_SLACK, load_policy
+from .policy import CHANNEL_SLACK, PUBLISH_LABELS, PUBLISH_OFF, PUBLISH_PAGES, load_policy, load_publish_mode
 from .state import AlertState, AssetRecord, StateError, apply, load_state, plan, save_state
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -445,6 +447,14 @@ def _execute(
     discovery_probes: Mapping[str, Probe] | None = None,
 ) -> int:
 
+    try:
+        publish = load_publish_mode(environ)
+    except ValueError as exc:
+        out(f"설정 오류: {exc}. 수집하지 않고 끝냄")
+        log.fail("설정 오류")
+        return 1
+    if publish != PUBLISH_PAGES:
+        out(f"[게시] PUBLISH_MODE={publish}: {PUBLISH_LABELS[publish]}, 슬랙 대시보드 버튼 생략")
     assets = load_assets(root / "assets.yaml")
     scoring = scorer.load_config(root / "config.yaml")
     policy = load_policy(root / "config.yaml")
@@ -462,7 +472,7 @@ def _execute(
     slot, _ = log.slot()
     run_info = RunInfo(started_at=now, trigger=log.trigger, slot=slot,
                        number=log.number if log.number and log.number > 0 else None,
-                       dashboard_url=policy.dashboard_url)
+                       dashboard_url=policy.dashboard_url if publish == PUBLISH_PAGES else None)
 
     # 0. 자산 버전 자동 확인. 실패하면 7일 안의 마지막 성공값, 없으면 선언값으로 계속한다(스캔을 멈추지 않는다).
     last_known = {} if state is None else {
@@ -762,30 +772,33 @@ def _execute(
     log.records_confirmed = sum(1 for entry in new_state.entries.values() if entry.level.status == MATCH_CONFIRMED)
     out(f"[전송] 메시지 {report.sent_messages}/{len(messages)}건, 알림 {len(delivered)}/{len(alerts)}건 기록")
 
-    dashboard_path = Path(state_path).parent / DASHBOARD_FILE
-    try:
-        dashboard = write_dashboard(DashboardInput(
-            now=now,
-            assets=assets,
-            rules={p: [s for s in MATCH_LABELS if policy.should_notify(p, s)] for p in PRIORITY_ORDER},
-            unscored_max_age_days=scoring.unscored_max_age_days,
-            pairs=list(decision.pairs),
-            titles={cve: _summary(records_by_cve.get(cve, []))
-                    for cve in sorted(set(matched_cves) | {e.cve_id for e in excluded})},
-            state=new_state,
-            previous_items=load_previous_items(dashboard_path),
-            feeds={"kev_count": len(kev_records), "nvd_from": nvd_start, "nvd_to": now,
-                   "nvd_count": len(nvd_records), "cache_count": len(cache.entries)},
-            excluded=excluded,
-            kev_cves=frozenset(r.cve_id for r in kev_records),
-            match_rules=MATCH_RULES_VERSION,
-            version_changes=resolved_now,
-        ), dashboard_path)
-    except OSError as exc:
-        out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")
-        log.fail("대시보드 데이터 저장 실패")
-        return 1
-    out(f"[대시보드] dashboard.json 항목 {len(dashboard['items'])}건(이번 실행 매칭 {len(decision.pairs)}건)")
+    if publish == PUBLISH_OFF:
+        out("[대시보드] PUBLISH_MODE=off: dashboard.json을 쓰지 않음")
+    else:
+        dashboard_path = Path(state_path).parent / DASHBOARD_FILE
+        try:
+            dashboard = write_dashboard(DashboardInput(
+                now=now,
+                assets=assets,
+                rules={p: [s for s in MATCH_LABELS if policy.should_notify(p, s)] for p in PRIORITY_ORDER},
+                unscored_max_age_days=scoring.unscored_max_age_days,
+                pairs=list(decision.pairs),
+                titles={cve: _summary(records_by_cve.get(cve, []))
+                        for cve in sorted(set(matched_cves) | {e.cve_id for e in excluded})},
+                state=new_state,
+                previous_items=load_previous_items(dashboard_path),
+                feeds={"kev_count": len(kev_records), "nvd_from": nvd_start, "nvd_to": now,
+                       "nvd_count": len(nvd_records), "cache_count": len(cache.entries)},
+                excluded=excluded,
+                kev_cves=frozenset(r.cve_id for r in kev_records),
+                match_rules=MATCH_RULES_VERSION,
+                version_changes=resolved_now,
+            ), dashboard_path)
+        except OSError as exc:
+            out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")
+            log.fail("대시보드 데이터 저장 실패")
+            return 1
+        out(f"[대시보드] dashboard.json 항목 {len(dashboard['items'])}건(이번 실행 매칭 {len(decision.pairs)}건)")
 
     if report.error is not None:
         out(f"전송 실패: {report.error}")

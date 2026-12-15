@@ -25,6 +25,15 @@ import yaml
 
 from .models import MATCH_LABELS, PRIORITY_LABELS
 
+PUBLISH_PAGES = "pages"        # GitHub Pages에 배포(기본)
+PUBLISH_ARTIFACT = "artifact"  # 같은 사이트를 Actions 실행 아티팩트로만 올림(Pages 없음)
+PUBLISH_OFF = "off"            # 대시보드 출력 없음(dashboard.json도 쓰지 않음)
+PUBLISH_MODES = (PUBLISH_PAGES, PUBLISH_ARTIFACT, PUBLISH_OFF)
+PUBLISH_LABELS = {
+    PUBLISH_ARTIFACT: "대시보드는 Actions 실행 아티팩트(dashboard-site)로만 올림",
+    PUBLISH_OFF: "대시보드 출력 없음(dashboard.json을 쓰지 않음)",
+}
+
 CHANNEL_SLACK = "slack"
 CHANNELS = frozenset({CHANNEL_SLACK})
 """지금 구현된 알림 채널. Teams나 디스코드를 붙이면 여기에 더한다."""
@@ -44,6 +53,14 @@ class NotifyPolicy:
         if status not in MATCH_LABELS:
             raise ValueError(f"unknown match status: {status!r}")
         return status in self.rules.get(priority, frozenset())
+
+
+def load_publish_mode(environ: Mapping[str, str]) -> str:
+    """환경변수 PUBLISH_MODE(Actions Variable). 비었으면 pages. 모르는 값이면 ValueError(값은 메시지에 넣지 않는다)."""
+    value = (environ.get("PUBLISH_MODE") or "").strip() or PUBLISH_PAGES
+    if value not in PUBLISH_MODES:
+        raise ValueError(f"PUBLISH_MODE는 {', '.join(PUBLISH_MODES)} 중 하나여야 함")
+    return value
 
 
 def load_policy(path: str | Path) -> NotifyPolicy:
