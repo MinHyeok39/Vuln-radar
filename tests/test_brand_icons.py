@@ -50,11 +50,10 @@ def test_index_links_icons_and_sidebar_uses_brand_logo():
     css = (SITE / "style.css").read_text(encoding="utf-8")
     assert re.search(r"\.brand-mark \{\s+display: block;\s+width: 30px;\s+height: 30px;", css)
     assert ".bm-" not in css
-    # 선 아이콘의 SVG 이름공간은 로고가 아니라 빈 svg 요소에서 읽는다
+    # 선 아이콘의 SVG 이름공간은 상수. 페이지에 이름공간을 읽기 위한 숨은 요소를 두지 않는다
     js = (SITE / "app.js").read_text(encoding="utf-8")
-    assert 'const SVG_NS = document.querySelector("svg.ns-probe").namespaceURI;' in js
-    assert '<svg class="ns-probe" aria-hidden="true" focusable="false"></svg>' in html
-    assert re.search(r"\.ns-probe \{\s+display: none;", css)
+    assert js.count('const SVG_NS = "http://www.w3.org/2000/svg";') == 1
+    assert "<svg" not in html and "ns-probe" not in html + css + js
 
 
 @NEEDS_TOOLS

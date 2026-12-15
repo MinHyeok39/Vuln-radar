@@ -229,10 +229,6 @@ button {
   flex: none;
 }
 
-.ns-probe {
-  display: none;
-}
-
 .icon-btn {
   position: relative;
   flex: none;

@@ -215,8 +215,14 @@ def test_csp_blocks_external_and_inline_scripts():
     assert " on" not in re.sub(r"<script.*", "", html).lower().replace("one", "")  # 인라인 이벤트 처리기 없음
 
 
+SVG_NS_LINE = 'const SVG_NS = "http://www.w3.org/2000/svg";'  # 요청하지 않는 이름공간 식별자. 허용하는 단 하나의 예외
+
+
 def test_only_nvd_links_and_no_external_resources():
-    for name, text in {**_site_text(".html"), **_site_text(".js"), **_site_text(".css")}.items():
+    files = {**_site_text(".html"), **_site_text(".js"), **_site_text(".css")}
+    assert files["app.js"].count(SVG_NS_LINE) == 1
+    files["app.js"] = files["app.js"].replace(SVG_NS_LINE, "")
+    for name, text in files.items():
         hosts = set(re.findall(r"https?://([^/\"'`\s)]+)", text))
         assert hosts <= {"nvd.nist.gov"}, (name, hosts)
     js = _site_text(".js")["app.js"]
