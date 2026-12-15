@@ -31,6 +31,8 @@
 - 자산 버전 자동 확인: assets.yaml에 discover가 있는 자산은 수집 전에 실제 서비스 배너(HTTP Server 헤더, SSH 식별
   문자열)에서 버전을 읽어 이번 실행의 매칭에 쓴다(discovery.py, 5초 제한). 실패하면 선언값으로 계속하고 경고 한 줄만
   남긴다. 배포판 패키지 배너면 그 자산의 확정은 확인 필요로 낮춘다. 결과는 dashboard.json assets[].discovery에 남는다.
+- 대시보드 AI 요약: dashboard.json ai_summaries에 items의 CVE 중 llm_cache.json에 검증을 통과한 요약이 있는 것만 옮긴다
+  (슬랙과 같은 출력 검사·길이 제한, 새 LLM 호출 없음). PUBLISH_MODE=off면 dashboard.json을 쓰지 않으므로 그대로다.
 - LLM 요약(2단계): GEMINI_API_KEY가 있으면 이번 실행에서 나갈 긴급·높음 알림의 CVE마다 한국어 요약과 조치를
   "AI 요약(참고용)" 블록으로 붙인다(llm.py). 결과는 llm_cache.json에 CVE별로 30일 저장하고 재알림 때 다시 쓴다.
   키가 없거나 호출·검증에 실패하면 요약 없이 기존 알림 그대로. dry-run도 요약은 만들되 저장하지 않는다.
@@ -186,6 +188,13 @@ def _preview_notifier(channel: str) -> Notifier:
 
 def _gemini_client(settings: LlmSettings) -> LlmClient:
     return GeminiClient(settings.api_key, timeout=settings.timeout)
+
+
+def _dashboard_summaries(summarizer: Summarizer | None, cache_path: Path, now: datetime) -> dict[str, dict]:
+    """대시보드용 AI 요약: 이번 실행의 요약 저장소(없으면 llm_cache.json)에서 꺼내기만 한다. LLM은 부르지 않는다.
+    어느 CVE를 넣을지는 build_dashboard가 items 기준으로 고른다."""
+    cache = summarizer.cache if summarizer is not None and summarizer.cache is not None else load_llm_cache(cache_path)
+    return cache.dashboard_entries(cache.entries, now)
 
 
 def _summarizer(environ: Mapping[str, str], now: datetime, cache_path: Path,
@@ -793,6 +802,7 @@ def _execute(
                 kev_cves=frozenset(r.cve_id for r in kev_records),
                 match_rules=MATCH_RULES_VERSION,
                 version_changes=resolved_now,
+                ai_summaries=_dashboard_summaries(summarizer, llm_cache_path, now),
             ), dashboard_path)
         except OSError as exc:
             out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")

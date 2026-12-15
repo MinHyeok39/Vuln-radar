@@ -503,6 +503,8 @@ class DashboardInput:
     version_changes: Mapping[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
     kev_cves: frozenset[str] = frozenset()  # 제외 항목의 KEV 포함 표시용
     match_rules: int | None = None
+    # CVE → 검증을 통과한 AI 요약(llm_cache.json에서 옮김: summary_ko, action_ko, model, created_at). items에 있는 CVE만 쓴다.
+    ai_summaries: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
 
 def build_dashboard(data: DashboardInput) -> dict[str, Any]:
@@ -573,6 +575,11 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
             for exclusion in sorted(data.excluded, key=lambda e: (e.cve_id, e.asset_id))
             if (exclusion.cve_id, exclusion.asset_id) not in items
         ],
+        "ai_summaries": {
+            cve_id: dict(data.ai_summaries[cve_id])
+            for cve_id in sorted({cve_id for cve_id, _ in items})
+            if cve_id in data.ai_summaries
+        },
     }
 
 

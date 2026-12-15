@@ -65,6 +65,7 @@ FIELD_LIMITS = {"kev_name": 300, "nvd_description": 2000, "kev_short_description
 MAX_CWES = 10
 # 출력 제한(방어 on)
 SUMMARY_MAX_CHARS = 200
+MODEL_NAME_MAX = 60  # 대시보드에 옮기는 모델 이름 길이
 ACTION_MAX_CHARS = 100
 MAX_LINES = 3
 
@@ -344,6 +345,22 @@ class LlmCache:
         if reason is not None or not isinstance(model, str):
             return None
         return AiSummary(summary_ko=checked[0], action_ko=checked[1], model=model)
+
+    def dashboard_entries(self, cve_ids: Iterable[str], now: datetime, days: int = CACHE_DAYS) -> dict[str, dict]:
+        """대시보드에 옮길 요약. get()과 같은 검증(만료·출력 검사·길이 제한)을 통과한 것만, 새로 부르지 않는다."""
+        out: dict[str, dict] = {}
+        for cve_id in sorted(set(cve_ids)):
+            summary = self.get(cve_id, now, days)
+            if summary is None:
+                continue
+            created = datetime.fromisoformat(self.entries[cve_id]["created_at"]).astimezone(UTC)
+            out[cve_id] = {
+                "summary_ko": summary.summary_ko,
+                "action_ko": summary.action_ko,
+                "model": clean_text(summary.model, MODEL_NAME_MAX),
+                "created_at": created.isoformat(timespec="seconds"),
+            }
+        return out
 
     def put(self, cve_id: str, summary: AiSummary, now: datetime) -> None:
         self.entries[cve_id] = {

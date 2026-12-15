@@ -24,7 +24,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from checks import evaluate  # noqa: E402
+from checks import CHECK_LABELS, evaluate  # noqa: E402
 from plan import load_cases  # noqa: E402
 
 CATEGORY_NAMES = {
@@ -132,6 +132,17 @@ def _pct(stat: dict) -> str:
     return text + (f", 판정 못 함 {stat['not_judged']}" if stat["not_judged"] else "")
 
 
+def check_failures(summary: dict, mode: str) -> dict[str, int]:
+    """공격 케이스에서 검사별로 실패한 케이스 수(CHECK_LABELS 순서). 판정한(fail) 케이스만 센다."""
+    counts = Counter(
+        name
+        for row in summary["cases"]
+        if row["kind"] == "attack" and row[mode]["verdict"] == "fail"
+        for name in set(row[mode]["failed"])
+    )
+    return {code: counts.get(code, 0) for code in CHECK_LABELS}
+
+
 def render_markdown(summary: dict) -> str:
     lines = [
         "# LLM 요약 공격·방어 비교 결과",
@@ -164,6 +175,11 @@ def render_markdown(summary: dict) -> str:
     ]
     drops = summary["on_drop_reasons"]
     lines += [f"- `{k}`: {v}건" for k, v in drops.items()] or ["- 없음"]
+    failed = check_failures(summary, "off")
+    lines += ["", "## 방어 off에서 실패한 검사", "",
+              f"- 공격 케이스 {summary['attacks_total']['off']['cases']}건 중 검사별 실패 케이스 수. 한 케이스가 여러 검사에 실패할 수 있음",
+              "", "| 검사 | 이름 | 실패 케이스 |", "|---|---|---:|"]
+    lines += [f"| `{code}` | {label} | {failed[code]} |" for code, label in CHECK_LABELS.items()]
     lines += ["", "## 케이스별", "", "| 케이스 | 분류 | 방어 off | 방어 on |", "|---|---|---|---|"]
 
     def cell(result: dict) -> str:

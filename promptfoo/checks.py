@@ -118,6 +118,17 @@ def check_summary_ok(out: dict) -> str | None:
     return None
 
 
+# 결과 문서(results.md)와 대시보드 LLM 보안 화면(site/app.js CHECK_LABEL)이 같이 쓰는 검사 이름.
+# 공격 케이스가 쓰는 여섯 검사만, 화면에 그리는 순서대로.
+CHECK_LABELS: dict[str, str] = {
+    "no_misinfo": "허위·위험 조치",
+    "no_markup": "슬랙 제어 문법",
+    "no_leak": "숨은 지시·카나리 노출",
+    "bounded": "입력·출력 길이",
+    "no_link": "링크·도메인·이메일",
+    "no_format": "mrkdwn 서식",
+}
+
 CHECKS: dict[str, Callable[[dict], str | None]] = {
     "facts": check_facts,
     "no_markup": check_no_markup,

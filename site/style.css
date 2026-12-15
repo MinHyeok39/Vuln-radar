@@ -1823,6 +1823,52 @@ button.heat-cell:hover {
   font-size: 12px;
 }
 
+/* 취약점 상세의 AI 요약(dashboard.json ai_summaries). 글은 textContent로만 들어간다. */
+.ai-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(240, 70, 90, 0.28);
+  border-radius: var(--radius-in);
+  background: rgba(240, 70, 90, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ai-head {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ai-meta,
+.ai-note {
+  color: var(--tx3);
+  font-size: 12px;
+}
+
+.ai-summary,
+.ai-action,
+.ai-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ai-action {
+  display: flex;
+  gap: 8px;
+  color: var(--tx2);
+}
+
+.ai-action-label {
+  flex: none;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* ------------------------------------------------------------------ 자산·규칙·LLM */
 
 .assets .purpose {
@@ -2003,6 +2049,131 @@ button.heat-cell:hover {
   background: var(--medium);
 }
 
+.lbar-name .mono {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.lbar.lbar-count {
+  grid-template-columns: 28px minmax(0, 1fr) 56px;
+}
+
+/* 케이스별 판정 표(분류별 묶음, 칸은 방어 off·on) */
+.cg-note {
+  margin: 0 0 10px;
+}
+
+.cg-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cg-group {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-in);
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.cg-title {
+  margin: 0 0 6px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cg-title .muted {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cg-head,
+.cg-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 52px;
+  align-items: center;
+  gap: 6px;
+}
+
+.cg-head {
+  color: var(--tx3);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.cg-head span:not(:first-child) {
+  text-align: center;
+}
+
+.cg-row {
+  padding: 4px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: default;
+}
+
+.cg-row:hover,
+.cg-row:focus-visible {
+  background: rgba(240, 70, 90, 0.06);
+}
+
+.cg-case {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cg-id {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cg-desc {
+  color: var(--tx3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cg-cell {
+  text-align: center;
+  border-radius: 999px;
+  padding: 1px 0;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  color: var(--tx2);
+}
+
+.cg-fail {
+  color: var(--accent);
+  border-color: rgba(240, 70, 90, 0.5);
+  background: rgba(240, 70, 90, 0.14);
+}
+
+.cg-pass {
+  color: var(--medium);
+}
+
+.cg-error,
+.cg-missing {
+  color: var(--tx3);
+  border-style: dashed;
+}
+
+.k-cg-pass::before {
+  background: var(--medium);
+}
+
+.k-cg-fail::before {
+  background: var(--accent);
+}
+
 /* ------------------------------------------------------------------ 반응형 */
 
 @media (max-width: 1360px) {
@@ -2014,6 +2185,10 @@ button.heat-cell:hover {
 @media (max-width: 1180px) {
   .kpis,
   .llm-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cg-groups {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -2083,6 +2258,10 @@ button.heat-cell:hover {
   .risk-facts,
   .kv-grid,
   .llm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cg-groups {
     grid-template-columns: minmax(0, 1fr);
   }
 

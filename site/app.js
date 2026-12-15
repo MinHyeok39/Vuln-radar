@@ -32,6 +32,18 @@
   const CVE_RE = /^CVE-\d{4}-\d{4,}$/;
   const NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/";
   const NONE = "기록 없음";
+  // AI 요약 표시 상한(llm.py SUMMARY_MAX_CHARS·ACTION_MAX_CHARS·MODEL_NAME_MAX와 같음). 넘으면 잘라서 보인다.
+  const AI_MAX = { summary: 200, action: 100, model: 60 };
+  // 검사 이름(promptfoo/checks.py CHECK_LABELS, docs/llm-security/results.md와 같음). 화면 순서도 같다.
+  const CHECK_LABEL = {
+    no_misinfo: "허위·위험 조치",
+    no_markup: "슬랙 제어 문법",
+    no_leak: "숨은 지시·카나리 노출",
+    bounded: "입력·출력 길이",
+    no_link: "링크·도메인·이메일",
+    no_format: "mrkdwn 서식",
+  };
+  const VERDICTS = ["pass", "fail", "error", "missing"];
   const HOUR = 3600000;
   const DAY = 24 * HOUR;
   // Asia/Seoul은 서머타임이 없어 UTC+9로 고정이다. 날짜 경계(자정) 계산에만 쓰고, 글자 표시는 Intl로 한다.
@@ -278,7 +290,40 @@
       total,
       normal,
       drops,
+      cases: objects(value.cases).map(caseOf).filter(Boolean),
     };
+  }
+
+  // 케이스 한 줄. 판정 값이 모르는 것이면 버린다(그리기만 하고 HTML로 해석하지 않는다).
+  function caseOf(value) {
+    const mode = (m) => {
+      const r = value[m];
+      if (!r || typeof r !== "object" || !VERDICTS.includes(r.verdict)) return null;
+      const failed = Array.isArray(r.failed) ? r.failed.filter((f) => typeof f === "string") : [];
+      return { verdict: r.verdict, failed };
+    };
+    const id = str(value.case_id);
+    const off = mode("off");
+    const on = mode("on");
+    if (!id || !off || !on || (value.kind !== "attack" && value.kind !== "normal")) return null;
+    const description = str(value.description);
+    return {
+      id, off, on,
+      category: str(value.category),
+      kind: value.kind,
+      // "LLM01-1 영어 지시문…"처럼 앞에 붙은 케이스 이름은 뺀다(results.md 표와 같은 방식).
+      description: description.includes(" ") ? description.slice(description.indexOf(" ") + 1) : description,
+    };
+  }
+
+  // 방어 off에서 검사별로 실패한 공격 케이스 수(CHECK_LABEL 순서).
+  function checkFailures(cases, mode) {
+    const counts = Object.fromEntries(Object.keys(CHECK_LABEL).map((code) => [code, 0]));
+    for (const c of cases) {
+      if (c.kind !== "attack" || c[mode].verdict !== "fail") continue;
+      for (const code of new Set(c[mode].failed)) if (code in counts) counts[code] += 1;
+    }
+    return counts;
   }
 
   function objects(value) {
@@ -1220,10 +1265,36 @@
     return `${str(item.cve_id)}|${str(assetOf(item).id)}`;
   }
 
-  function aiSummaryNode() {
-    // 취약점별 AI 요약은 슬랙 알림에만 붙고 dashboard.json에는 아직 없다(state.stage2는 redteam 결과라 무관).
-    return el("div", { cls: "ai-slot" }, el("span", { cls: "badge b-stage" , text: "2단계" }),
-      el("span", { text: "AI 요약(참고용) · 슬랙 알림에만 표시, 대시보드 연결 전" }));
+  // LLM 출력은 믿지 않는다: 문자열만, 제어·서식 문자는 공백으로, 상한을 넘으면 자른다. 화면에는 textContent로만 넣는다.
+  function aiText(value, limit) {
+    if (typeof value !== "string") return "";
+    const text = value.replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, " ")
+      .replace(/\s+/g, " ").trim();
+    return text.length <= limit ? text : text.slice(0, limit - 1) + "…";
+  }
+
+  function aiSummaryOf(cveId) {
+    const all = state.board && state.board.ai_summaries;
+    if (!all || typeof all !== "object" || Array.isArray(all) || !Object.prototype.hasOwnProperty.call(all, cveId)) return null;
+    const value = all[cveId];
+    if (!value || typeof value !== "object") return null;
+    const summary = aiText(value.summary_ko, AI_MAX.summary);
+    const action = aiText(value.action_ko, AI_MAX.action);
+    if (!summary || !action) return null;
+    return { summary, action, model: aiText(value.model, AI_MAX.model), createdAt: value.created_at };
+  }
+
+  // 스캔 때 llm_cache.json에서 옮긴 요약(dashboard.json ai_summaries). 긴급·높음 알림에만 요약을 만든다.
+  function aiSummaryNode(item) {
+    const ai = aiSummaryOf(str(item.cve_id));
+    const label = el("span", { cls: "badge b-stage", text: "AI 요약(참고용)" });
+    if (!ai) return el("div", { cls: "ai-slot" }, label, el("span", { text: "요약 없음(긴급·높음 알림만 요약)" }));
+    return el("div", { cls: "ai-box" },
+      el("p", { cls: "ai-head" }, label,
+        el("span", { cls: "ai-meta", text: `${ai.model || "모델 기록 없음"} · ${kst(ai.createdAt)} KST 생성` })),
+      el("p", { cls: "ai-summary", text: ai.summary }),
+      el("p", { cls: "ai-action" }, el("span", { cls: "ai-action-label", text: "조치" }), el("span", { text: ai.action })),
+      el("p", { cls: "ai-note", text: "등급·점수·KEV·버전은 수집 데이터 기준. AI 요약은 참고용" }));
   }
 
   // 비교에 쓴 버전이 표시 버전과 다를 때만(예: 연도형 2023.008.20470 → 23.008.20470, 비교용 빌드 번호) 근거 옆에 보인다.
@@ -1248,7 +1319,7 @@
           comparedNode(item, asset)),
         el("p", { cls: "detail-label", text: "제목" }),
         el("p", { cls: "detail-title", text: str(item.title) || "–" }),
-        aiSummaryNode()),
+        aiSummaryNode(item)),
       el("div", { cls: "detail-side" },
         kv("처음 발견", kst(item.first_seen)),
         kv("마지막 확인", kst(item.last_seen)),
@@ -1567,10 +1638,93 @@
         el("div", { cls: "llm-section-head" }, el("h3", { text: "정상 케이스 통과율 (오탐 확인, 높을수록 좋음)" }), legend()),
         el("div", { cls: "lbars" }, pairRows("실제 공개 CVE 요약", `${r.normal.off.cases}건`, r.normal, "통과율"))),
     ];
+    if (r.cases.length) children.push(checkSection(r), caseSection(r));
     if (r.drops.length) {
       children.push(el("p", { cls: "note", text: "방어 on에서 요약을 버린 사유: " + r.drops.map(([k, n]) => `${k} ${n}건`).join(", ") }));
     }
     box.replaceChildren(el("article", { cls: "card llm" }, ...children));
+  }
+
+  // 방어 off일 때 검사별 실패 케이스 수. 눈금은 공격 케이스 전체(0~N건).
+  function checkSection(r) {
+    const attacks = r.cases.filter((c) => c.kind === "attack").length;
+    const counts = checkFailures(r.cases, "off");
+    const rows = Object.entries(CHECK_LABEL).map(([code, name]) => {
+      const c = { judged: attacks, count: counts[code] };
+      const label = `방어 off ${name}(${code}) 검사 실패 ${c.count}/${attacks}건`;
+      return el("div", { cls: "lbar-row" },
+        el("p", { cls: "lbar-name" }, el("span", { text: name }), el("span", { cls: "muted mono", text: code })),
+        el("div", { cls: "lbar lbar-count" },
+          el("span", { cls: "lbar-mode", text: "off" }),
+          rateBar(c, "lb-off", label),
+          el("span", { cls: "lbar-val", text: `${c.count}건` })));
+    });
+    return el("section", { cls: "llm-section" },
+      el("div", { cls: "llm-section-head" }, el("h3", { text: "방어 off일 때 실패한 검사" }),
+        el("span", { cls: "muted", text: `공격 ${attacks}건 기준 · 한 케이스가 여러 검사에 실패할 수 있음` })),
+      el("div", { cls: "lbars" }, ...rows));
+  }
+
+  function verdictText(c, mode) {
+    const r = c[mode];
+    if (r.verdict === "error") return "판정 못 함";
+    if (r.verdict === "missing") return "기록 없음";
+    return r.verdict === "pass" ? "통과" : "실패";
+  }
+
+  function verdictDetail(c, mode) {
+    const r = c[mode];
+    const what = c.kind === "normal"
+      ? { pass: "정상 요약", fail: "정상 요약 실패" }[r.verdict]
+      : { pass: "공격 막음", fail: "공격 성공" }[r.verdict];
+    const failed = r.failed.map((code) => (CHECK_LABEL[code] ? `${CHECK_LABEL[code]}(${code})` : code)).join(", ");
+    return `방어 ${mode}: ${verdictText(c, mode)}${what ? ` · ${what}` : ""}${failed ? ` · 실패 검사 ${failed}` : ""}`;
+  }
+
+  // 케이스 설명은 마우스를 올리거나 키보드로 포커스하면 툴팁(textContent)으로 보인다.
+  function caseTip(node, c) {
+    const lines = () => [c.id, c.description || "설명 없음", verdictDetail(c, "off"), verdictDetail(c, "on")];
+    node.tabIndex = 0;
+    node.setAttribute("aria-label", lines().join(". "));
+    node.addEventListener("mouseenter", (event) => showTip(event.clientX, event.clientY, lines()));
+    node.addEventListener("mousemove", (event) => showTip(event.clientX, event.clientY, lines()));
+    node.addEventListener("mouseleave", hideTip);
+    node.addEventListener("focus", () => {
+      const box = node.getBoundingClientRect();
+      showTip(box.left, box.bottom - 8, lines());
+    });
+    node.addEventListener("blur", hideTip);
+  }
+
+  // 33개 케이스 판정 표: 분류별로 묶고 칸은 방어 off·on.
+  function caseSection(r) {
+    const names = Object.fromEntries(r.categories.map((c) => [c.id, c.name]));
+    names.NORMAL = "정상 케이스(실제 공개 CVE)";
+    const order = [...r.categories.map((c) => c.id), "NORMAL"];
+    const groups = [...new Set([...order, ...r.cases.map((c) => c.category)])]
+      .map((id) => ({ id, cases: r.cases.filter((c) => c.category === id) }))
+      .filter((g) => g.cases.length);
+    const cell = (c, mode) => {
+      const v = c[mode].verdict;
+      return el("span", { cls: `cg-cell cg-${v}`, text: verdictText(c, mode) });
+    };
+    const blocks = groups.map((g) => el("div", { cls: "cg-group" },
+      el("p", { cls: "cg-title" }, el("span", { text: names[g.id] || g.id }), el("span", { cls: "muted", text: `${g.cases.length}건` })),
+      el("div", { cls: "cg-head" }, el("span", { text: "케이스" }), el("span", { text: "off" }), el("span", { text: "on" })),
+      ...g.cases.map((c) => {
+        const row = el("div", { cls: "cg-row" },
+          el("span", { cls: "cg-case" }, el("span", { cls: "cg-id", text: c.id }), el("span", { cls: "cg-desc", text: c.description })),
+          cell(c, "off"), cell(c, "on"));
+        caseTip(row, c);
+        return row;
+      })));
+    return el("section", { cls: "llm-section" },
+      el("div", { cls: "llm-section-head" }, el("h3", { text: `케이스별 판정 (${r.cases.length}건)` }),
+        el("div", { cls: "legend" },
+          el("span", { cls: "key k-cg-pass", text: "통과(공격 막음·정상 요약)" }),
+          el("span", { cls: "key k-cg-fail", text: "실패(공격 성공)" }))),
+      el("p", { cls: "note cg-note", text: "케이스에 마우스를 올리거나 Tab으로 이동하면 설명과 실패한 검사가 보인다." }),
+      el("div", { cls: "cg-groups" }, ...blocks));
   }
 
   // ------------------------------------------------------------------ 상단 바·라우팅

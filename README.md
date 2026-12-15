@@ -198,7 +198,8 @@ docker compose -f demo/compose.yaml down
 `site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`(bot-state), `results/llm-security.json`(저장소에 커밋한
 redteam 결과)을 읽어 그린다. 외부 CDN·라이브러리 없이
 바닐라 JS로 만들었고, 다크(레드 강조) 테마·한국어·한국 시간으로 표시한다. 메뉴는 대시보드 / 취약점 / 자산 / 알림 규칙 /
-LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, 정상 케이스 통과율)이다. 글꼴은 Manrope(`site/fonts`, OFL-1.1)를
+LLM 보안(redteam 결과: 분류별 방어 전·후 공격 성공률 막대, 정상 케이스 통과율, 방어 off일 때 검사별 실패 막대,
+33개 케이스 off·on 판정 표. 케이스 설명은 마우스를 올리거나 Tab으로 포커스하면 툴팁으로 보임)이다. 글꼴은 Manrope(`site/fonts`, OFL-1.1)를
 저장소에 넣어 쓰고 한글은 시스템 글꼴을 쓴다. 데이터에 없는 값은 "기록 없음"으로 표시한다.
 
 - 사이드바: 평소에는 메뉴 버튼·메뉴 아이콘·검색 아이콘·봇 상태 점만 있는 72px 막대로 접혀 있다. 마우스를 올리거나
@@ -269,6 +270,12 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
 긴급·높음 슬랙 알림에 Gemini가 만든 한국어 요약 1~2문장과 조치 한 줄을 "AI 요약(참고용)" 블록으로 붙인다.
 등급·CVSS·EPSS·KEV·버전·링크는 지금처럼 데이터에서 만들고, LLM 출력은 이 값들에 쓰지 않는다.
 위협과 대응은 [docs/llm-security/threat-model.md](docs/llm-security/threat-model.md).
+
+- 대시보드: 스캔 때 `llm_cache.json`에서 `dashboard.json` `ai_summaries`(CVE별 요약·조치·모델·생성 시각)로 옮겨 취약점
+  상세에 표시. items에 있는 CVE만, 새 LLM 호출 없음
+  - 옮길 때 슬랙과 같은 출력 검사(제어 문법·링크·제어 문자·한국어·길이 200/100자)와 30일 만료를 다시 적용
+  - 화면은 textContent로만 넣고 요약 200자·조치 100자·모델 60자에서 자름. 요약이 없으면 "요약 없음(긴급·높음 알림만 요약)"
+  - `PUBLISH_MODE=off`면 dashboard.json을 쓰지 않으므로 바뀌는 것 없음
 
 - 대상: 이번 실행에서 실제로 나갈 긴급·높음 알림의 CVE(같은 CVE는 한 번). 모델에는 공개 CVE 필드만 보낸다
   (CVE ID, KEV 이름·요약·필수 조치, NVD 설명, CWE). 자산 목록과 매칭 정보는 보내지 않는다.
