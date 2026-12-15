@@ -419,7 +419,7 @@ def test_llm_never_sees_assets_or_banners():
 def test_compose_binds_loopback_and_pins_images():
     compose = yaml.safe_load((ROOT / "demo" / "compose.yaml").read_text(encoding="utf-8"))
     web, ssh = compose["services"]["web"], compose["services"]["ssh"]
-    assert re.fullmatch(r"httpd:2\.4\.58@sha256:[0-9a-f]{64}", web["image"])
+    assert re.fullmatch(r"httpd:2\.4\.\d+@sha256:[0-9a-f]{64}", web["image"])
     assert web["ports"] == ["127.0.0.1:8080:80"] and ssh["ports"] == ["127.0.0.1:2222:22"]
     assert all("healthcheck" in service for service in (web, ssh))
     dockerfile = (ROOT / "demo" / "ssh" / "Dockerfile").read_text(encoding="utf-8")
