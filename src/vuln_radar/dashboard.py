@@ -34,7 +34,6 @@ dashboard.json 형식 version 3(2에서 필드만 추가):
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -45,6 +44,7 @@ from typing import Any
 
 import yaml
 
+from .fsutil import replace_file
 from .models import Asset, Exclusion, MatchResult, PriorityResult
 from .state import AlertState
 
@@ -86,7 +86,7 @@ def _write_json(data: Any, path: Path) -> None:
             temporary = Path(stream.name)
             json.dump(data, stream, ensure_ascii=False, indent=1, sort_keys=True)
             stream.write("\n")
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

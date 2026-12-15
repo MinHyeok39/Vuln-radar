@@ -44,6 +44,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
+from .fsutil import replace_file
 from .models import PRIORITY_HIGH, PRIORITY_URGENT, SOURCE_KEV, SOURCE_NVD, AiSummary, Alert, VulnRecord
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
@@ -382,7 +383,7 @@ def save_llm_cache(cache: LlmCache, path: Path, now: datetime) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=1)
             handle.write("\n")
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise

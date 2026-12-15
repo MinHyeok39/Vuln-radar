@@ -12,7 +12,6 @@ assets: 자산별 기록(AssetRecord). 필드가 없던 기록은 빈 값이다(
 from __future__ import annotations
 
 import json
-import os
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -21,6 +20,7 @@ from functools import total_ordering
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from .fsutil import replace_file
 from .models import (
     MATCH_CONFIRMED,
     MATCH_REVIEW,
@@ -239,7 +239,7 @@ def save_state(state: AlertState, path: str | Path) -> None:
             temporary = Path(stream.name)
             json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)

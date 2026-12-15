@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,6 +18,7 @@ from typing import Any
 import yaml
 
 from .collectors import nvd
+from .fsutil import replace_file
 from .models import VulnRecord, normalize_cve_id
 
 CACHE_VERSION = 1
@@ -112,7 +112,7 @@ def save_cache(cache: NvdCache, path: str | Path) -> None:
         with NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=path.parent, delete=False) as stream:
             temporary = Path(stream.name)
             stream.write(text)
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
