@@ -6,8 +6,8 @@ name: vuln-radar-demo
 
 services:
   web:
-    # 공식 httpd 2.4.58 이미지(멀티 아키텍처 인덱스 digest 고정). 기본 ServerTokens라 Server 헤더가 "Apache/2.4.58 (Unix)"
-    image: httpd:2.4.58@sha256:374766f5bc5977c9b72fdb8ae3ed05b7fc89060e7edc88fcbf142d6988e58eeb
+    # 공식 httpd 2.4.62 이미지(멀티 아키텍처 인덱스 digest 고정). 기본 ServerTokens라 Server 헤더가 "Apache/2.4.62 (Unix)"
+    image: httpd:2.4.62@sha256:4c7788695c832bf415a662dfb5160f1895e65fc65c025e85f436ee2c9e7d7f3e
     ports:
       - "127.0.0.1:8080:80"
     security_opt:
