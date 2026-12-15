@@ -79,6 +79,8 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
     os-01 `10.0.22631.3007`(2024-01-09 KB5034123), mail-01 `15.2.1258.28`(Exchange 2019 CU13 SU4, 2023-11-14 KB5032146).
   - `cpe_version`·`cpe_update`: CPE의 version·update 칸 기준값. mail-01은 `2019`·`cumulative_update_13`.
   - `edition`(참고 표시용), `eol_date`: 지원 종료일(아래 지원 종료 예외에 쓴다).
+  - `version_scheme: year`: 연도형(`2023.008.20470`)과 두 자리(`23.008.20470`) 주 버전을 같은 것으로 맞춰 비교한다.
+    두 표기를 섞어 쓰는 제품(pdf-01 Adobe)에만 적고, 없으면 맞추지 않는다. `year` 말고 다른 값이면 실행 전에 실패.
 - CPE 칸 비교: CPE에 version·update 값이 적혀 있으면 자산 기준값과 칸별로 비교해 다르면 제외한다(update `*`는 모든 업데이트).
   CPE에 update가 있는데 자산에 `cpe_update`가 없으면 확인 필요.
 - 범위 비교: CPE 범위(versionStart/End)와 CNA 영향 범위(version·lessThan·lessThanOrEqual) 안이면 확정, 밖이면 제외.

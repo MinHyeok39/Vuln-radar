@@ -46,6 +46,7 @@ from .models import (
     EXCLUDE_EXPLICIT,
     EXCLUDE_NOT_LISTED,
     EXCLUDE_RANGE,
+    VERSION_SCHEME_YEAR,
     AffectedProduct,
     AffectedVersion,
     Asset,
@@ -248,12 +249,16 @@ def _target(asset: Asset) -> _Target:
                    tuple(dict.fromkeys(families)))
 
 
-def _year_aligned(left: Version, right: Version) -> tuple[Version, Version]:
+def _year_aligned(left: Version, right: Version, enabled: bool = True) -> tuple[Version, Version]:
     """연도형 주 버전(2023.008.20470)과 두 자리 주 버전(23.008.20470)을 같은 체계로 맞춘다.
 
     Adobe는 같은 제품에 두 표기를 섞어 쓴다(NVD CPE 23.006.20320, CNA "2020.009.20074 and earlier"). 둘 다 세 칸
     이상이고 한쪽 주 버전이 2000~2099, 다른 쪽이 10~99일 때만 연도형에서 2000을 뺀다.
+    enabled가 False면(자산에 version_scheme: year가 없으면) 맞추지 않는다. 연월형(2012 = 2020년 12월)처럼 다른 체계를
+    섞는 제품에서 순서가 뒤집히지 않도록 자산이 명시한 경우에만 쓴다.
     """
+    if not enabled:
+        return left, right
     def shift(version: Version) -> Version:
         return Version(".".join(str(part) for part in (version.major - 2000, *version.release[1:])))
 
@@ -284,11 +289,15 @@ def _evaluate(target: _Target, bounds: _Bounds, evidence: str, *, allow_prefix_u
             if invalid_boundary is None:
                 invalid_boundary = value
             continue
-        if not _COMPARISONS[relation](*_year_aligned(target.version, boundary)):
+        if not _COMPARISONS[relation](*_year_aligned(target.version, boundary, _year_scheme(target))):
             return _Verdict.OUT, evidence
     if invalid_boundary is not None:
         return _Verdict.UNKNOWN, f"버전 경계 {invalid_boundary!r}은 packaging으로 비교할 수 없음; {evidence}"
     return _Verdict.IN, evidence
+
+
+def _year_scheme(target: _Target) -> bool:
+    return target.asset.version_scheme == VERSION_SCHEME_YEAR
 
 
 _YEAR_MAJOR = re.compile(r"^(\s*)20(\d{2})(?=\.)")
@@ -300,7 +309,7 @@ def _compared(target: _Target, bounds: _Bounds) -> str | None:
         return None
     for _, value in bounds:
         boundary = None if value.endswith(".*") else parse_version(value)  # 접두 비교(.*)는 연도형 맞춤을 하지 않는다
-        if boundary is not None and _year_aligned(target.version, boundary)[0] != target.version:
+        if boundary is not None and _year_aligned(target.version, boundary, _year_scheme(target))[0] != target.version:
             return _YEAR_MAJOR.sub(r"\1\2", target.raw_version)
     return target.raw_version
 

@@ -62,7 +62,7 @@ def test_match_version_and_cpe_fields_are_reported():
 def test_cna_range_reports_the_alternative_that_matched():
     record = _nvd(affected=[{"vendor": "Adobe", "product": "Acrobat DC", "versions": [
         {"version": "2020.009.20074 and earlier, 2023.008.20470", "status": "affected"}]}])
-    asset = Asset(id="pdf", vendor="Adobe", product="Acrobat DC", version="23.008.20470")
+    asset = Asset(id="pdf", vendor="Adobe", product="Acrobat DC", version="23.008.20470", version_scheme="year")
     result, = match_all([record], [asset]).matches
     assert result.compared_version == "23.008.20470"  # 경계 2023.008.20470 쪽을 맞췄고 자산 표기는 그대로
 

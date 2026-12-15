@@ -275,9 +275,63 @@ def test_openssh_portable_version_is_compared():
 def test_year_style_and_two_digit_major_versions_are_aligned(boundary, expected):
     record = _nvd(_raw(source="adobe", cpes=[("cpe:2.3:a:adobe:acrobat_dc:*:*:*:*:continuous:*:*:*",
                                               {"versionEndExcluding": boundary})]))
-    asset = Asset(id="pdf", vendor="Adobe", product="Acrobat DC", version="2023.008.20470")
+    asset = Asset(id="pdf", vendor="Adobe", product="Acrobat DC", version="2023.008.20470", version_scheme="year")
     result = _one([record], asset)
     assert getattr(result, "status", None) == expected or getattr(result, "reason", None) == expected
+
+
+def _ranged(version, boundary, scheme=None):
+    """범용 제품(벤더 이름과 무관) CPE 범위 v < boundary 하나로 판정한 결과(확정 또는 제외 사유)."""
+    record = _nvd(_raw(source="example", cpes=[("cpe:2.3:a:example:workspace:*:*:*:*:*:*:*:*",
+                                                 {"versionEndExcluding": boundary})]))
+    result = _one([record], Asset(id="app", vendor="Example", product="Workspace", version=version,
+                                  version_scheme=scheme))
+    return getattr(result, "status", None) or result.reason
+
+
+@pytest.mark.parametrize("version, boundary, scheme, expected", [
+    # 표시 없는 자산 + 연도형 경계: 맞췄다면 25 < 24가 거짓이라 제외됐을 것. 표시가 없으니 25 < 2024 그대로 확정
+    ("25.1.0", "2024.1.0", None, MATCH_CONFIRMED),
+    ("25.1.0", "2024.1.0", "year", EXCLUDE_RANGE),  # 대조: 표시가 있으면 맞춘다
+    # 표시 없는 연도형 자산 + 두 자리 경계: 맞추지 않아 2023 < 26은 거짓 → 제외
+    ("2023.008.20470", "26.001.21411", None, EXCLUDE_RANGE),
+    # 두 자리 주 버전 자산(GitLab·Tomcat·Windows 같은 모양) + 연도형 경계: 표시가 없으니 숫자 그대로
+    ("16.7.2", "2016.1.0", None, MATCH_CONFIRMED),
+    ("10.0.22631.3007", "2010.0.0", None, MATCH_CONFIRMED),
+    # 두 칸 버전은 표시가 있어도 맞추지 않는다: 2023.8 < 26.1 거짓 → 제외
+    ("2023.8", "26.1", "year", EXCLUDE_RANGE),
+    # 주 버전 100 이상은 두 자리 쪽이 아니다: 120 < 2024 그대로 확정
+    ("120.0.6099", "2024.1.0", "year", MATCH_CONFIRMED),
+    # 연월형 예시(가상): 19.12.1000(2019년 12월)은 2012.1.0(2020년 12월)보다 오래돼 영향받는다.
+    # 맞추면 19 < 12가 거짓이라 잘못 제외되므로, 이런 제품에는 표시를 두지 않는다
+    ("19.12.1000", "2012.1.0", None, MATCH_CONFIRMED),
+    ("19.12.1000", "2012.1.0", "year", EXCLUDE_RANGE),  # 표시를 잘못 두면 이렇게 뒤집힌다(그래서 명시 필요)
+])
+def test_year_alignment_only_for_assets_marked_year(version, boundary, scheme, expected):
+    assert _ranged(version, boundary, scheme) == expected
+
+
+def test_compared_version_is_raw_without_year_scheme():
+    record = _nvd(_raw(source="example", cpes=[("cpe:2.3:a:example:workspace:*:*:*:*:*:*:*:*",
+                                                 {"versionEndExcluding": "2026.1.0"})]))
+    result = _one([record], Asset(id="app", vendor="Example", product="Workspace", version="25.1.0"))
+    assert result.status == MATCH_CONFIRMED and result.compared_version == "25.1.0"
+
+
+def test_unknown_version_scheme_fails_asset_check(tmp_path):
+    with pytest.raises(ValueError, match="version_scheme"):
+        Asset(id="x", vendor="V", product="P", version="1.0.0", version_scheme="calendar")
+    path = tmp_path / "assets.yaml"
+    path.write_text("assets:\n  - {id: x, vendor: V, product: P, version: '1.0.0', version_scheme: yearly}\n",
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match="asset 'x': .*version_scheme"):
+        load_assets(path)
+
+
+def test_only_pdf_asset_uses_year_scheme():
+    assets = load_assets(ROOT / "assets.yaml")
+    assert [a.id for a in assets if a.version_scheme] == ["pdf-01"]
+    assert next(a for a in assets if a.id == "pdf-01").version_scheme == "year"
 
 
 # ---------------------------------------------------------------- F·G·H. 파이프라인
@@ -441,6 +495,8 @@ def test_dashboard_screen_lists_exclusions_with_text_only_and_rules_notes():
     js = (ROOT / "site" / "app.js").read_text(encoding="utf-8")
     html = (ROOT / "site" / "index.html").read_text(encoding="utf-8")
     assert 'id="excluded-table"' in html and 'id="excluded-reasons"' in html
+    # 제목 옆 기준 한 줄: 제외 목록은 누적이 아니라 이번 실행 판정이라 개수가 실행마다 달라진다
+    assert "이번 실행 판정 기준(KEV 전체 + 이번 NVD 수정분). 실행마다 개수가 달라질 수 있음" in html
     body = js[js.index("const EXCLUDE_LABEL"):js.index("// ------------------------------------------------------------------ 알림 규칙")]
     assert "innerHTML" not in body and "state.board.excluded" in body
     for reason in (EXCLUDE_RANGE, EXCLUDE_CPE_FIELDS, EXCLUDE_EXPLICIT, EXCLUDE_NOT_LISTED):
@@ -477,3 +533,15 @@ def test_explicit_exclusion_evidence_lists_several_ranges():
 def test_rules_change_notice_rejects_unknown_demotion_reason():
     with pytest.raises(ValueError, match="demotion"):
         RulesChangeNotice(1, 2, demoted=[("CVE-2026-0001", "a", "gone")])
+
+
+def test_unknown_version_scheme_stops_run_before_collecting(tmp_path, world, slack):
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "config.yaml").write_bytes((ROOT / "config.yaml").read_bytes())
+    text = (ROOT / "assets.yaml").read_text(encoding="utf-8").replace("version_scheme: year", "version_scheme: yyyy")
+    (root / "assets.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="version_scheme"):
+        pipeline.run(state_path=tmp_path / "state" / "state.json", now=NOW, environ={}, out=lambda _: None,
+                     root=root)
+    assert world["windows"] == [] and world["requested"] == [] and slack.payloads == []

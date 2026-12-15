@@ -228,6 +228,8 @@ class AssetAlias:
 
 
 ASSET_GROUPS = ("endpoint", "server", "network")
+VERSION_SCHEME_YEAR = "year"
+VERSION_SCHEMES = (VERSION_SCHEME_YEAR,)
 
 
 @dataclass(slots=True)
@@ -247,6 +249,8 @@ class Asset:
     - ``edition``: 에디션(예: Enterprise). 기록·화면용이며 매칭에는 쓰지 않는다.
     - ``eol_date``: 지원 종료일. 이 날 이후 공개된 CVE는 벤더 목록에 이 버전이 빠졌을 수 있어 "이름만 일치 제외"를
       하지 않는다(matcher 참고).
+    - ``version_scheme``: 버전 표기 체계. ``year``면 연도형 주 버전(2023.008)과 두 자리 주 버전(23.008)을 같은 것으로
+      맞춰 비교한다(matcher._year_aligned). 없으면 맞추지 않는다. 다른 값은 자산 파일 검사에서 실패한다.
     """
 
     id: str
@@ -262,6 +266,7 @@ class Asset:
     cpe_update: str | None = None
     edition: str | None = None
     eol_date: date | None = None
+    version_scheme: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("id", "vendor", "product", "version"):
@@ -282,6 +287,8 @@ class Asset:
             raise ValueError("asset eol must be true or false")
         if self.group is not None and self.group not in ASSET_GROUPS:
             raise ValueError(f"asset group must be one of {', '.join(ASSET_GROUPS)}")
+        if self.version_scheme is not None and self.version_scheme not in VERSION_SCHEMES:
+            raise ValueError(f"asset version_scheme must be one of {', '.join(VERSION_SCHEMES)}")
 
     def names(self) -> list[tuple[str, str]]:
         """이 자산을 가리키는 (vendor, product) 표기 전부. 자기 표기가 맨 앞이다. 정규화 전 값이다."""

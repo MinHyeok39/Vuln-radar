@@ -649,6 +649,15 @@ select.input {
   font-size: 12px;
 }
 
+/* 제목 바로 옆에 붙는 기준 한 줄(좁으면 제목 아래로 내려간다) */
+.card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+}
+
 .period-note {
   margin: -8px 0 8px;
 }

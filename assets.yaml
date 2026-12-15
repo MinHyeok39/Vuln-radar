@@ -7,6 +7,7 @@
 #   cpe_version    NVD CPE version 칸 기준값, cpe_update  update 칸 기준값(CPE가 정확한 값을 적었을 때 칸별로 비교)
 #   edition        에디션(기록·화면용, 매칭에는 쓰지 않음)
 #   eol_date       지원 종료일. 이날 이후 공개된 CVE는 "이름만 일치 제외"를 하지 않고 확인 필요로 둔다
+#   version_scheme year만 허용. 연도형(2023.008)과 두 자리(23.008) 주 버전을 섞어 쓰는 제품만 적는다(없으면 맞추지 않음)
 # group은 대시보드 묶음: endpoint(임직원 PC·도구), server(서버), network(네트워크 장비·저장장치).
 assets:
   - id: fw-01
@@ -337,6 +338,7 @@ assets:
     vendor: Adobe
     product: Acrobat and Reader
     version: "2023.008.20470"
+    version_scheme: year  # Adobe는 2023.008.x와 23.008.x를 섞어 쓴다(NVD CPE 26.001.21411, CNA 2020.009.20074)
     group: endpoint
     purpose: 계약서 및 보고서 PDF 열람·편집 도구
     aliases:

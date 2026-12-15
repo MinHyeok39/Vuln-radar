@@ -294,7 +294,7 @@ def test_icons_are_local_svg_paths_and_decorative():
 
 def test_every_card_title_has_an_icon():
     html = _site_text(".html")["index.html"]
-    titles = re.findall(r'<header class="card-head">\s*<h2([^>]*)>([^<]+)</h2>', html)
+    titles = re.findall(r'<header class="card-head">\s*(?:<div class="card-title">\s*)?<h2([^>]*)>([^<]+)</h2>', html)
     assert len(titles) == 11  # 대시보드 8개 + 취약점(제외된 매칭)·자산·알림 규칙 화면 1개씩
     assert all('data-icon="' in attrs for attrs, _ in titles), titles
     js = _site_text(".js")["app.js"]
