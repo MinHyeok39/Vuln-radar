@@ -499,6 +499,8 @@ class DashboardInput:
     # 이번 실행 수집: kev_count, nvd_from, nvd_to, nvd_count, cache_count(NVD 재조회 저장 건수)
     feeds: Mapping[str, Any] | None = None
     excluded: list[Exclusion] = field(default_factory=list)
+    # 자산 버전이 바뀌어 기록에서 빠진 쌍 → (이전 비교 버전, 새 비교 버전). excluded[].version_change로 남긴다.
+    version_changes: Mapping[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
     kev_cves: frozenset[str] = frozenset()  # 제외 항목의 KEV 포함 표시용
     match_rules: int | None = None
 
@@ -567,15 +569,23 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         "match_rules": data.match_rules,
         "items": [items[key] for key in sorted(items)],
         "excluded": [
-            {
-                "cve_id": exclusion.cve_id, "asset_id": exclusion.asset_id, "reason": exclusion.reason,
-                "evidence": exclusion.evidence, "title": data.titles.get(exclusion.cve_id),
-                "in_kev": exclusion.cve_id in data.kev_cves,
-            }
+            _excluded_dict(exclusion, data)
             for exclusion in sorted(data.excluded, key=lambda e: (e.cve_id, e.asset_id))
             if (exclusion.cve_id, exclusion.asset_id) not in items
         ],
     }
+
+
+def _excluded_dict(exclusion: Exclusion, data: DashboardInput) -> dict[str, Any]:
+    entry = {
+        "cve_id": exclusion.cve_id, "asset_id": exclusion.asset_id, "reason": exclusion.reason,
+        "evidence": exclusion.evidence, "title": data.titles.get(exclusion.cve_id),
+        "in_kev": exclusion.cve_id in data.kev_cves,
+    }
+    change = data.version_changes.get((exclusion.cve_id, exclusion.asset_id))
+    if change is not None:  # 해당 없어짐: 기록에 있던 쌍이 자산 버전 변경으로 빠졌다
+        entry["version_change"] = {"from": change[0], "to": change[1]}
+    return entry
 
 
 def _feeds(feeds: Mapping[str, Any] | None) -> dict[str, Any] | None:

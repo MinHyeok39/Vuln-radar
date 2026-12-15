@@ -1362,8 +1362,18 @@
         text: `버전 출처: ${kind} · 배너 ${read || "–"} · ${when} · ${compared}`, title: banner });
     }
     const reason = DISCOVERY_FAIL[d.status] || str(d.status) || "실패";
+    const last = d.last && typeof d.last === "object" ? d.last : null;
+    if (last && d.fallback === true) {
+      // 7일 안의 마지막 성공값으로 비교했다. 배너 값과 비교값을 따로 적는다.
+      const lastWhen = kstShort(last.checked_at, "시각 모름");
+      const read = str(last.banner_version), used = str(last.compared);
+      const detail = read === used ? `배너 ${read}` : `배너 ${read} · 비교 ${used}`;
+      return el("span", { cls: "version-source failed", title: banner,
+        text: `버전 출처: 마지막 자동 확인값(${lastWhen} · ${detail}) · 자동 확인 실패(${reason}) · ${when} · ${declared}` });
+    }
+    const expired = last ? ` · 마지막 자동 확인값(${kstShort(last.checked_at, "시각 모름")})은 7일 지남` : "";
     return el("span", { cls: "version-source failed", title: banner,
-      text: `버전 출처: 선언값 사용 · 자동 확인 실패(${reason}) · ${when}` });
+      text: `버전 출처: 선언값 사용 · 자동 확인 실패(${reason}) · ${when}${expired}` });
   }
 
   function renderAssets() {
@@ -1439,7 +1449,10 @@
       ...Object.keys(EXCLUDE_LABEL).filter((reason) => counts[reason]).map((reason) => choice(reason, `${EXCLUDE_LABEL[reason]} ${fmt(counts[reason])}`)));
     const list = base.filter((e) => !state.excludedReason || e.reason === state.excludedReason)
       .sort((a, b) => str(b.cve_id).localeCompare(str(a.cve_id), "en", { numeric: true }) || str(a.asset_id).localeCompare(str(b.asset_id)));
+    // 해당 없어짐: 기록에 있던 쌍이 자산 버전 변경으로 빠졌다(dashboard.json excluded[].version_change)
+    const resolved = all.filter((e) => e.version_change && typeof e.version_change === "object").length;
     $("excluded-count").textContent = `${fmt(list.length)}건 표시 / 전체 ${fmt(all.length)}건` +
+      (resolved ? ` · 해당 없어짐 ${fmt(resolved)}건(자산 버전 변경)` : "") +
       (list.length > EXCLUDED_LIMIT ? ` · 앞 ${EXCLUDED_LIMIT}건만` : "");
     table.replaceChildren();
     if (!list.length) {
@@ -1449,12 +1462,16 @@
     headerRow(table, ["CVE", "자산", "사유", "KEV", "근거"]);
     const tbody = el("tbody");
     for (const e of list.slice(0, EXCLUDED_LIMIT)) {
+      const change = e.version_change && typeof e.version_change === "object" ? e.version_change : null;
+      const moved = change ? `자산 버전 ${str(change.from) || "?"} → ${str(change.to) || "?"}` : "";
+      const reasonCell = el("td", { cls: "nowrap", label: "사유" }, badge(EXCLUDE_LABEL[e.reason] || str(e.reason) || "–", "b-muted"));
+      if (change) reasonCell.append(badge("해당 없어짐", "b-resolved", moved));
       tbody.append(el("tr", {},
         el("td", { cls: "nowrap cve", label: "CVE" }, cveNode(e.cve_id)),
         el("td", { cls: "nowrap", label: "자산", text: str(e.asset_id) || "–" }),
-        el("td", { cls: "nowrap", label: "사유" }, badge(EXCLUDE_LABEL[e.reason] || str(e.reason) || "–", "b-muted")),
+        reasonCell,
         el("td", { cls: "nowrap", label: "KEV" }, e.in_kev === true ? badge("KEV", "b-kev") : el("span", { cls: "muted", text: "–" })),
-        el("td", { cls: "evidence", label: "근거", text: str(e.evidence) || "–" })));
+        el("td", { cls: "evidence", label: "근거", text: (moved ? `${moved}. ` : "") + (str(e.evidence) || "–") })));
     }
     table.append(tbody);
   }

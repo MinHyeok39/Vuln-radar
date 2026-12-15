@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 SOURCE_KEV = "kev"
@@ -238,6 +238,7 @@ DISCOVERY_UNREACHABLE = "unreachable"  # 접속 불가·시간 초과
 DISCOVERY_UNPARSED = "unparsed"        # 배너 형식을 모름
 DISCOVERY_MISMATCH = "mismatch"        # 배너의 제품이 이 자산 이름과 다름
 DISCOVERY_STATUSES = (DISCOVERY_OK, DISCOVERY_DISTRO, DISCOVERY_UNREACHABLE, DISCOVERY_UNPARSED, DISCOVERY_MISMATCH)
+LAST_DISCOVERY_MAX_AGE = timedelta(days=7)  # 자동 확인이 실패하면 이 기간 안의 마지막 성공값으로 비교한다
 _HOST = re.compile(r"[A-Za-z0-9.:\[\]_-]{1,253}")
 
 
@@ -287,6 +288,35 @@ class DiscoverSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class LastDiscovery:
+    """마지막으로 성공한 자동 확인(state.json assets[].last_discovery). 배너 값과 비교에 쓴 값을 따로 둔다.
+
+    - ``banner_version``: 배너에서 읽은 버전(예: 9.3). ``compared``: 그때 매칭에 쓴 버전(예: 더 자세한 선언값 9.3p1).
+      자동 확인이 실패하면 ``compared``로 비교한다.
+    - ``status``: ok 또는 distro(배포판 패키지 배너면 실패한 실행에서도 확정을 확인 필요로 낮춘다).
+    """
+
+    banner_version: str
+    compared: str
+    checked_at: datetime
+    status: str
+
+    def __post_init__(self) -> None:
+        if self.status not in (DISCOVERY_OK, DISCOVERY_DISTRO):
+            raise ValueError(f"last discovery status must be ok or distro: {self.status!r}")
+        for name in ("banner_version", "compared"):
+            if not isinstance(getattr(self, name), str) or not getattr(self, name).strip():
+                raise ValueError(f"last discovery {name} must be text")
+        if self.checked_at.utcoffset() is None:
+            raise ValueError("last discovery time must include a time zone")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"banner_version": self.banner_version, "compared": self.compared,
+                "checked_at": self.checked_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+                "status": self.status}
+
+
+@dataclass(frozen=True, slots=True)
 class Discovery:
     """자동 확인 한 번의 결과. 실행 중에만 Asset.discovery에 붙고, dashboard.json assets[].discovery로 남는다.
 
@@ -294,6 +324,8 @@ class Discovery:
     - ``banner``: 정리한 배너(길이 제한·제어 문자 제거). 외부 입력이라 화면에는 이스케이프·textContent로만 보이고 LLM에는
       보내지 않는다.
     - ``detail``: 실패 이유 등 짧은 설명(예외 이름 정도. 원문 메시지는 넣지 않는다).
+    - ``last``: 실패했을 때 기록에 있던 마지막 성공값(LastDiscovery). ``fallback``이면 그 값이 7일
+      (LAST_DISCOVERY_MAX_AGE) 안이라 ``last.compared``로 비교했고, 아니면 지나서 선언값으로 비교했다.
     """
 
     method: str
@@ -305,8 +337,12 @@ class Discovery:
     product: str | None = None
     banner: str | None = None
     detail: str | None = None
+    last: LastDiscovery | None = None
+    fallback: bool = False
 
     def __post_init__(self) -> None:
+        if self.fallback and (self.found or self.last is None):
+            raise ValueError("discovery fallback needs a failed check and a last successful one")
         if self.method not in DISCOVER_TYPES:
             raise ValueError(f"unknown discover method: {self.method!r}")
         if self.status not in DISCOVERY_STATUSES:
@@ -331,16 +367,27 @@ class Discovery:
 
     @property
     def used_version(self) -> str | None:
-        """매칭에 쓰는 버전. 찾았으면 배너 버전(선언값이 더 자세하면 선언값), 못 찾았으면 None(선언값 그대로)."""
+        """매칭에 쓰는 버전. 찾았으면 배너 버전(선언값이 더 자세하면 선언값), 실패했지만 7일 안의 마지막 성공값이
+        있으면 그 비교값, 아니면 None(선언값 그대로)."""
+        if self.fallback:
+            return self.last.compared
         if not self.found:
             return None
         return self.declared if self.refines else self.version
+
+    @property
+    def distro(self) -> bool:
+        """배포판 패키지 배너로 정한 버전인지(이번 배너, 또는 실패해서 쓴 마지막 성공값의 배너)."""
+        if self.fallback:
+            return self.last.status == DISCOVERY_DISTRO
+        return self.status == DISCOVERY_DISTRO
 
     def to_dict(self) -> dict[str, Any]:
         return {"method": self.method, "target": self.target, "status": self.status,
                 "checked_at": self.checked_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                 "declared_version": self.declared, "version": self.version, "product": self.product,
-                "banner": self.banner, "detail": self.detail}
+                "banner": self.banner, "detail": self.detail,
+                "last": None if self.last is None else self.last.to_dict(), "fallback": self.fallback}
 VERSION_SCHEME_YEAR = "year"
 VERSION_SCHEMES = (VERSION_SCHEME_YEAR,)
 
@@ -694,6 +741,7 @@ class RunHeader:
     - ``alerts``: 이번 실행의 알림 수(우선순위별, PRIORITY_* 키). ``new_matches``: 그중 새 매칭(재알림이 아닌 것) 수.
     - ``baseline``: 첫 실행(기준선)이면 기록한 쌍 수, 아니면 None.
     - ``rules_change``: 매칭 규칙 변경 요약을 같이 보내는지.
+    - ``resolved``: 자산 버전이 바뀌어 기록에서 지운(해당 없어진) 쌍 수. 0보다 크면 다른 메시지가 없어도 보낸다.
     """
 
     run: RunInfo
@@ -701,6 +749,7 @@ class RunHeader:
     new_matches: int = 0
     baseline: int | None = None
     rules_change: bool = False
+    resolved: int = 0
 
     def __post_init__(self) -> None:
         for priority in self.alerts:

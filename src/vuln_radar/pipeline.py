@@ -66,7 +66,7 @@ from .dashboard import (
 )
 from .backfill import WORKFLOW_PATH, crons_in_workflow
 from .collectors import epss, kev, nvd
-from .discovery import Probe, discover_assets, log_line
+from .discovery import Probe, compared_version, discover_assets, last_discovery, log_line
 from .llm import (
     LLM_CACHE_FILE,
     CveFacts,
@@ -81,8 +81,10 @@ from .collectors._common import CollectorError
 from .matcher import MATCH_RULES_VERSION, load_assets, match, match_all
 from .models import (
     BASIS_NAME_ONLY,
+    EXCLUDE_EXPLICIT,
     EXCLUDE_LABELS,
     EXCLUDE_NOT_LISTED,
+    EXCLUDE_RANGE,
     MATCH_CONFIRMED,
     MATCH_LABELS,
     MATCH_REVIEW,
@@ -105,7 +107,7 @@ from .models import (
 from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
 from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
 from .policy import CHANNEL_SLACK, load_policy
-from .state import AlertState, StateError, apply, load_state, plan, save_state
+from .state import AlertState, AssetRecord, StateError, apply, load_state, plan, save_state
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_HOURS = 12
@@ -237,6 +239,42 @@ def _stale_reviews(state: AlertState | None, matches: list[MatchResult]) -> list
     current = {(m.cve_id, m.asset_id) for m in matches}
     return sorted(key for key, entry in state.entries.items()
                   if entry.level.status == MATCH_REVIEW and key not in current)
+
+
+def _version_targets(state: AlertState | None, matches: list[MatchResult],
+                     changed: Mapping[str, tuple[str, str]]) -> list[tuple[str, str]]:
+    """버전이 바뀐 자산의 기록(상태와 관계없이)과 해당 없어졌던 쌍 중 이번 실행 매칭에 없는 것.
+
+    NVD 수정분에만 있던 CVE는 다시 평가되지 않아, 버전을 올려도 확정 기록이 '이전 기록'으로 남고 버전을 되돌려도
+    다시 맞지 않는다. 저장한 NVD 레코드로 다시 판정한다.
+    """
+    if state is None or not changed:
+        return []
+    current = {(m.cve_id, m.asset_id) for m in matches}
+    keys = {key for key in state.entries if key[1] in changed}
+    keys |= {(cve, asset_id) for asset_id in changed if asset_id in state.assets
+             for cve in state.assets[asset_id].resolved}
+    return sorted(keys - current)
+
+
+VERSION_REASONS = (EXCLUDE_RANGE, EXCLUDE_EXPLICIT)  # 버전 때문에 빠지는 제외 사유(해당 없어짐으로 센다)
+RESOLVED_EXAMPLES = 5
+
+
+def _asset_records(state: AlertState | None, assets, entries, resolved_now) -> dict[str, AssetRecord]:
+    """새 기록의 자산별 값: 이번 비교 버전, 마지막 자동 확인 성공값(이번에 실패했으면 이전 값), 해당 없어진 CVE."""
+    records = {}
+    for asset in assets:
+        previous = None if state is None else state.assets.get(asset.id)
+        last = last_discovery(asset)
+        if last is None and previous is not None and asset.discover is not None:
+            last = previous.last_discovery
+        resolved = set(previous.resolved) if previous is not None else set()
+        resolved |= {cve for cve, asset_id in resolved_now if asset_id == asset.id}
+        resolved -= {cve for cve, asset_id in entries if asset_id == asset.id}  # 다시 맞아 기록된 것
+        records[asset.id] = AssetRecord(compared=compared_version(asset), last_discovery=last,
+                                        resolved=tuple(sorted(resolved)))
+    return records
 
 
 RULES_EXAMPLES = 5  # 규칙 변경 요약에 이름을 적을 확정 전환 수
@@ -422,12 +460,21 @@ def _execute(
                        number=log.number if log.number and log.number > 0 else None,
                        dashboard_url=policy.dashboard_url)
 
-    # 0. 자산 버전 자동 확인. 실패해도 선언값으로 계속한다(스캔을 멈추지 않는다).
-    assets, _ = discover_assets(assets, now, discovery_probes)
+    # 0. 자산 버전 자동 확인. 실패하면 7일 안의 마지막 성공값, 없으면 선언값으로 계속한다(스캔을 멈추지 않는다).
+    last_known = {} if state is None else {
+        asset_id: record.last_discovery for asset_id, record in state.assets.items() if record.last_discovery}
+    assets, _ = discover_assets(assets, now, discovery_probes, last=last_known)
     for asset in assets:
         if asset.discovery is not None:
             out(log_line(asset.id, asset.discovery))
     assets_by_id = {asset.id: asset for asset in assets}
+    # 비교 버전이 지난 실행과 다른 자산. 기록에 값이 없던 자산(첫 실행 등)은 바뀐 것으로 보지 않는다.
+    changed = {} if state is None else {
+        asset.id: (state.assets[asset.id].compared, compared_version(asset)) for asset in assets
+        if asset.id in state.assets and state.assets[asset.id].compared != compared_version(asset)}
+    if changed:
+        out("[버전 변경] " + ", ".join(f"{asset_id} {old} → {new}" for asset_id, (old, new) in sorted(changed.items()))
+            + ". 이 자산의 기록과 해당 없어졌던 쌍을 다시 판정")
 
     # 1. 수집. 하나라도 실패하면 알리지도 기록하지도 않는다.
     nvd_start, nvd_basis = nvd_window_start(state, now, hours)
@@ -459,7 +506,9 @@ def _execute(
     targets = _requery_targets(matches, window, recorded)
     fetch = [cve for cve in targets if not cache.is_fresh(cve, now, cache_days)]
     uncached = [cve for cve in _uncached_recorded(matches, window, recorded, cache) if cve not in fetch]
-    stale = _stale_reviews(state, matches)
+    reviews = _stale_reviews(state, matches)
+    moved = [key for key in _version_targets(state, matches, changed) if key not in set(reviews)]
+    stale = sorted(reviews + moved)
     stale_cves = sorted({cve for cve, _ in stale} - window)
     stale_uncached = [cve for cve in stale_cves if cve not in cache.entries and cve not in fetch and cve not in uncached]
     backfill = (uncached + stale_uncached)[:UNCACHED_RECORDED_PER_RUN]
@@ -474,7 +523,10 @@ def _execute(
             + (" 외" if len(backfill) > 5 else ""))
         fetch = fetch + backfill
     if stale:
-        out(f"[다시 평가] 이번 실행 매칭에 없는 확인 필요 기록 {len(stale)}쌍(CVE {len(stale_cves)}건)을 NVD 레코드로 다시 판정"
+        what = " + ".join(part for part in (
+            f"이번 실행 매칭에 없는 확인 필요 기록 {len(reviews)}쌍" if reviews else "",
+            f"버전이 바뀐 자산의 기록·해당 없어졌던 쌍 {len(moved)}쌍" if moved else "") if part)
+        out(f"[다시 평가] {what}(CVE {len(stale_cves)}건)을 NVD 레코드로 다시 판정"
             + (f", 저장 결과가 없는 {len(stale_uncached)}건 중 {len(stale_backfill)}건을 조회" if stale_uncached else ""))
         fetch = fetch + stale_backfill
     if fetch:
@@ -531,6 +583,26 @@ def _execute(
         out(f"[제외] 이름은 맞지만 규칙에 따라 제외 {len(excluded)}쌍("
             + ", ".join(f"{EXCLUDE_LABELS[r]} {n}" for r, n in sorted(by_reason.items()))
             + f"), 그중 기록에서 지울 쌍 {recorded_out}")
+
+    # 버전이 바뀌어 기록에서 빠지는 쌍(해당 없어짐). 버전이 다시 바뀌면 다시 판정하도록 NVD 레코드를 저장해 둔다.
+    resolved_now = {key: changed[key[1]] for key in sorted(excluded_keys & recorded)
+                    if key[1] in changed and reasons[key] in VERSION_REASONS}
+    if resolved_now:
+        out(f"[해당 없어짐] 자산 버전이 바뀌어 기록에서 지울 쌍 {len(resolved_now)}건: "
+            + ", ".join(f"{cve}·{asset_id}({old} → {new})"
+                        for (cve, asset_id), (old, new) in list(resolved_now.items())[:RESOLVED_EXAMPLES])
+            + (" 외" if len(resolved_now) > RESOLVED_EXAMPLES else ""))
+        window_by_id = {record.cve_id: record for record in nvd_records}
+        keep = sorted({cve for cve, _ in resolved_now if cve not in cache.entries and cve in window_by_id})
+        for cve in keep:
+            cache.put(cve, window_by_id[cve].raw, now)
+        if keep and not dry_run:
+            try:
+                save_cache(cache, cache_path)
+            except OSError as exc:
+                out(f"재조회 결과 저장 실패: {type(exc).__name__}")
+                log.fail("재조회 결과 저장 실패")
+                return 1
 
     # 3. 우선순위. EPSS는 매칭된 CVE만 조회한다.
     matched_cves = sorted({m.cve_id for m in matches})
@@ -614,7 +686,7 @@ def _execute(
         messages = notifier.render_alerts(alerts, run_info) if alerts else []
         repeats = sum(1 for a in alerts if a.is_repeat)
         header = RunHeader(run_info, alerts=dict(Counter(a.priority.priority for a in alerts)),
-                           new_matches=len(alerts) - repeats, rules_change=rules_changed)
+                           new_matches=len(alerts) - repeats, rules_change=rules_changed, resolved=len(resolved_now))
         log.alerts, log.realerts = len(alerts), repeats
         out(f"[알림] 대상 {len(alerts)}건(새 매칭 {len(alerts) - repeats}, 재알림 {repeats}), 메시지 {len(messages)}건")
         if rules_changed:
@@ -624,8 +696,8 @@ def _execute(
             out(f"[규칙] 요약: 확인 필요 → 확정 {len(transitions)}건, 제외 {sum(notice.excluded.values())}건, "
                 f"확인 필요 {notice.review}건")
 
-    # 보낼 메시지가 있으면 맨 앞에 실행 머리 메시지(규칙 변경·기준선 요약보다 앞).
-    header_messages = notifier.render_run_header(header) if messages else []
+    # 보낼 메시지가 있으면 맨 앞에 실행 머리 메시지(규칙 변경·기준선 요약보다 앞). 해당 없어진 쌍만 있어도 보낸다.
+    header_messages = notifier.render_run_header(header) if messages or header.resolved else []
     messages = header_messages + messages
     summary_end = len(header_messages) + len(rules_messages)  # 여기까지 보내야 규칙 변경 요약이 나간 것
 
@@ -667,9 +739,10 @@ def _execute(
     # (필드가 없던 이전 기록은 updated_at을 기준으로 썼으므로, 그 값을 명시적으로 남긴다)
     previous_collected = None if state is None else (state.nvd_collected_at or state.updated_at)
     collected_at = now.astimezone(UTC) if report.error is None else previous_collected
+    applied = apply(state, decision, delivered=delivered, now=now, drop=excluded_keys, match_rules=MATCH_RULES_VERSION)
     new_state = dataclasses.replace(
-        apply(state, decision, delivered=delivered, now=now, drop=excluded_keys, match_rules=MATCH_RULES_VERSION),
-        nvd_collected_at=collected_at,
+        applied, nvd_collected_at=collected_at,
+        assets=_asset_records(state, assets, applied.entries, resolved_now),
     )
     try:
         save_state(new_state, state_path)
@@ -698,6 +771,7 @@ def _execute(
             excluded=excluded,
             kev_cves=frozenset(r.cve_id for r in kev_records),
             match_rules=MATCH_RULES_VERSION,
+            version_changes=resolved_now,
         ), dashboard_path)
     except OSError as exc:
         out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")

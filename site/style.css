@@ -908,6 +908,13 @@ select.input {
   border-color: var(--line);
 }
 
+/* 해당 없어짐(자산 버전 변경으로 기록에서 빠짐) */
+.b-resolved {
+  margin-left: 4px;
+  color: var(--tx);
+  border-color: var(--line);
+}
+
 .b-fail {
   background: var(--accent);
   color: var(--on-accent);

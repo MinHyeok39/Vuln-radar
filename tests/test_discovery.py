@@ -321,7 +321,8 @@ def test_pipeline_uses_discovered_versions_and_records_them(tmp_path, world, sla
     web = assets["web-01"]["discovery"]
     assert web == {"method": "http_server_header", "target": "http://127.0.0.1:8080/", "status": "ok",
                    "checked_at": "2026-12-11T06:00:00Z", "declared_version": "2.4.58", "version": "2.4.58",
-                   "product": "Apache", "banner": "Apache/2.4.58 (Unix)", "detail": None}
+                   "product": "Apache", "banner": "Apache/2.4.58 (Unix)", "detail": None,
+                   "last": None, "fallback": False}
     ssh = assets["ssh-01"]
     assert ssh["discovery"]["banner"] == "SSH-2.0-OpenSSH_9.3" and ssh["discovery"]["version"] == "9.3"
     assert ssh["version"] == "9.3p1"  # 매칭·표시는 더 자세한 선언값

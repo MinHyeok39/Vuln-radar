@@ -5,8 +5,9 @@ assets.yaml 자산의 선택 항목 ``discover``:
     discover: {type: http_server_header, url: http://127.0.0.1:8080/}   # HEAD 요청의 Server 헤더
     discover: {type: ssh_banner, host: 127.0.0.1, port: 2222}           # SSH 서버 식별 문자열 한 줄(로그인 안 함)
 
-- 시간 제한 TIMEOUT(5초). 접속 불가·시간 초과·형식 불명·다른 제품이면 선언값(assets.yaml version)으로 계속하고
-  경고 한 줄만 남긴다. 어떤 예외도 스캔을 멈추지 않는다.
+- 시간 제한 TIMEOUT(5초). 접속 불가·시간 초과·형식 불명·다른 제품이면 경고 한 줄만 남기고 계속한다. 어떤 예외도
+  스캔을 멈추지 않는다. 비교 버전은 기록(state.json)의 마지막 성공값이 7일(LAST_DISCOVERY_MAX_AGE) 안이면 그 비교값,
+  아니면 선언값(assets.yaml version)이다. 컨테이너가 한 번 안 떠서 버전이 선언값으로 바뀌었다 돌아오는 흔들림을 막는다.
 - 배너는 외부 입력이다. 읽는 양(READ_MAX 바이트)과 남기는 길이(BANNER_MAX자)를 제한하고 제어 문자를 지운 뒤
   정규식으로 제품·버전만 뽑는다. 화면 표시는 기존 규칙(슬랙 이스케이프, 대시보드 textContent)을 따르고 LLM에는 보내지 않는다.
 - 배포판 접미사("OpenSSH_9.3p1 Ubuntu-3ubuntu0.4", "Apache/2.4.58 (Ubuntu)")가 있으면 출처를 배포판 패키지(distro)로
@@ -23,7 +24,7 @@ import socket
 import ssl
 import unicodedata
 from collections.abc import Callable, Iterable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from .models import (
@@ -34,10 +35,14 @@ from .models import (
     DISCOVERY_OK,
     DISCOVERY_UNPARSED,
     DISCOVERY_UNREACHABLE,
+    LAST_DISCOVERY_MAX_AGE,
     Asset,
     DiscoverSpec,
     Discovery,
+    LastDiscovery,
 )
+
+_KST = timezone(timedelta(hours=9), "KST")
 
 TIMEOUT = 5.0
 READ_MAX = 1024  # SSH 배너를 읽는 최대 바이트(RFC 4253: 식별 문자열은 255자 이하, 앞에 다른 줄이 올 수 있다)
@@ -177,12 +182,40 @@ def apply_discovery(asset: Asset, discovery: Discovery) -> Asset:
     버전을 더 자세히 적은 것이면(Discovery.refines) 선언값 그대로."""
     if discovery.found and not discovery.refines:
         return dataclasses.replace(asset, version=discovery.version, match_version=None, discovery=discovery)
+    if discovery.fallback and discovery.last.compared != compared_version(asset):
+        return dataclasses.replace(asset, version=discovery.last.compared, match_version=None, discovery=discovery)
     return dataclasses.replace(asset, discovery=discovery)
 
 
+def compared_version(asset: Asset) -> str:
+    """매칭이 버전 범위 비교에 쓰는 값(matcher와 같다: match_version, 없으면 version)."""
+    return asset.match_version or asset.version
+
+
+def last_discovery(asset: Asset) -> LastDiscovery | None:
+    """이번 실행에서 자동 확인이 성공했으면 기록할 마지막 성공값(배너 값과 비교값을 따로). 아니면 None."""
+    discovery = asset.discovery
+    if discovery is None or not discovery.found:
+        return None
+    return LastDiscovery(banner_version=discovery.version, compared=compared_version(asset),
+                         checked_at=discovery.checked_at, status=discovery.status)
+
+
+def _with_last(discovery: Discovery, last: LastDiscovery | None, now: datetime) -> Discovery:
+    """실패한 확인에 기록의 마지막 성공값을 붙인다. 7일 안이면 그 값으로 비교(fallback)."""
+    if discovery.found or last is None:
+        return discovery
+    fresh = timedelta(0) <= now - last.checked_at <= LAST_DISCOVERY_MAX_AGE
+    return dataclasses.replace(discovery, last=last, fallback=fresh)
+
+
 def discover_assets(assets: Iterable[Asset], now: datetime, probes: Mapping[str, Probe] | None = None,
-                    timeout: float = TIMEOUT) -> tuple[list[Asset], list[Discovery]]:
-    """discover가 있는 자산만 확인한다. 순서는 그대로, 결과 목록은 확인한 자산 순서."""
+                    timeout: float = TIMEOUT, last: Mapping[str, LastDiscovery] | None = None,
+                    ) -> tuple[list[Asset], list[Discovery]]:
+    """discover가 있는 자산만 확인한다. 순서는 그대로, 결과 목록은 확인한 자산 순서.
+
+    last: 자산별 마지막 성공값(state.json). 실패하면 7일 안의 값으로 비교한다.
+    """
     updated: list[Asset] = []
     results: list[Discovery] = []
     for asset in assets:
@@ -195,6 +228,7 @@ def discover_assets(assets: Iterable[Asset], now: datetime, probes: Mapping[str,
             discovery = Discovery(method=asset.discover.type, target=asset.discover.target(),
                                   status=DISCOVERY_UNREACHABLE, checked_at=now, declared=asset.version,
                                   detail=type(exc).__name__)
+        discovery = _with_last(discovery, (last or {}).get(asset.id), now)
         results.append(discovery)
         updated.append(apply_discovery(asset, discovery))
     return updated, results
@@ -222,5 +256,12 @@ def log_line(asset_id: str, discovery: Discovery) -> str:
         return (f"[자동 확인] {asset_id}: {discovery.method} {discovery.target} → {discovery.used_version} "
                 f"(배너 {discovery.banner!r}, {declared}{extra})")
     reason = STATUS_TEXT[discovery.status] + (f": {discovery.detail}" if discovery.detail else "")
-    return (f"[경고] {asset_id} 자동 확인 실패({reason}, {discovery.method} {discovery.target}). "
-            f"선언값 {discovery.declared}로 계속")
+    head = f"[경고] {asset_id} 자동 확인 실패({reason}, {discovery.method} {discovery.target}). "
+    last = discovery.last
+    if last is not None:
+        when = f"{last.checked_at.astimezone(_KST):%m/%d %H:%M} KST"
+        banner = "" if last.banner_version == last.compared else f", 배너 {last.banner_version}"
+        if discovery.fallback:
+            return head + f"마지막 자동 확인값 {last.compared}({when}{banner})로 계속"
+        return head + f"마지막 자동 확인값 {last.compared}({when})은 7일이 지나 선언값 {discovery.declared}로 계속"
+    return head + f"선언값 {discovery.declared}로 계속"

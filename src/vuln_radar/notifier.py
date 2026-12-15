@@ -169,6 +169,8 @@ def run_summary(header: RunHeader) -> str:
             f"{PRIORITY_LABELS[level]} {header.alerts[level]}" for level in PRIORITY_ORDER if header.alerts.get(level))
         parts.append(f"알림 {sum(header.alerts.values())}건" + (f"({by_priority})" if by_priority else ""))
         parts.append(f"새 매칭 {header.new_matches}")
+    if header.resolved:
+        parts.append(f"해당 없어짐 {header.resolved}건(자산 버전 변경)")
     if header.rules_change:
         parts.append("매칭 규칙 변경 요약")
     return " · ".join(parts)
@@ -203,9 +205,15 @@ def discovered_suffix(asset) -> str:
     """자동 확인으로 읽은 버전이면 " (자동 확인)", 배포판 패키지 배너면 " (자동 확인 · 배포판 패키지)". 아니면 빈 문자열.
 
     배너보다 자세한 선언값으로 비교했으면(Discovery.refines) 배너 버전도 적는다. 예: " (자동 확인: 배너 9.3 · 더 자세한
-    선언값 9.3p1로 비교)". 자동 확인이 9.3p1을 읽은 것처럼 보이지 않게 한다.
+    선언값 9.3p1로 비교)". 자동 확인이 9.3p1을 읽은 것처럼 보이지 않게 한다. 자동 확인이 실패해 7일 안의 마지막
+    성공값으로 비교했으면 " (마지막 자동 확인값 12/14 09:21 KST · 배너 9.3)".
     """
     discovery = getattr(asset, "discovery", None)
+    if discovery is not None and discovery.fallback:  # 자동 확인 실패, 7일 안의 마지막 성공값으로 비교
+        last = discovery.last
+        banner = "" if last.banner_version == last.compared else f" · 배너 {last.banner_version}"
+        distro = " · 배포판 패키지" if last.status == DISCOVERY_DISTRO else ""
+        return f" (마지막 자동 확인값 {to_kst(last.checked_at):%m/%d %H:%M} KST{banner}{distro})"
     if discovery is None or not discovery.found:
         return ""
     distro = " · 배포판 패키지" if discovery.status == DISCOVERY_DISTRO else ""

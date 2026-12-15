@@ -2,6 +2,11 @@
 
 match_rules: 이 기록을 만든 매칭 규칙 버전(matcher.MATCH_RULES_VERSION). 필드가 없던 기록은 1이다. 버전이 바뀐 첫
 실행은 확인 필요 → 확정 전환을 개별로 알리지 않고 기록만 바꾼다(plan quiet_transitions, pipeline이 요약 1건을 보낸다).
+
+assets: 자산별 기록(AssetRecord). 필드가 없던 기록은 빈 값이다(첫 실행은 버전 변경으로 보지 않고 기록만 한다).
+- compared: 그 실행 매칭에 쓴 버전. 다음 실행의 값과 다르면 버전이 바뀐 자산으로 보고 기록을 다시 판정한다.
+- last_discovery: 마지막으로 성공한 자동 확인(배너 값·비교값·시각·상태). 자동 확인이 실패하면 7일 안이면 비교값을 쓴다.
+- resolved: 버전이 바뀌어 기록에서 지운(해당 없어짐) CVE. 버전이 다시 바뀌면 함께 다시 판정해, 다시 맞으면 새로 알린다.
 """
 
 from __future__ import annotations
@@ -10,7 +15,7 @@ import json
 import os
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import total_ordering
 from pathlib import Path
@@ -20,6 +25,7 @@ from .models import (
     MATCH_CONFIRMED,
     MATCH_REVIEW,
     PRIORITY_ORDER,
+    LastDiscovery,
     MatchResult,
     PriorityResult,
     normalize_cve_id,
@@ -64,6 +70,13 @@ class StateEntry:
 
 
 @dataclass(frozen=True)
+class AssetRecord:
+    compared: str
+    last_discovery: LastDiscovery | None = None
+    resolved: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class AlertState:
     baseline_at: datetime
     updated_at: datetime
@@ -71,6 +84,7 @@ class AlertState:
     # 마지막으로 성공한 NVD 수집의 조회 끝 시각. 다음 실행은 여기서 1시간 겹쳐 조회한다.
     nvd_collected_at: datetime | None = None
     match_rules: int = 1
+    assets: dict[str, AssetRecord] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -131,6 +145,7 @@ def load_state(path: str | Path) -> AlertState | None:
                     notified_at=None if notified_at is None else _read_time(notified_at),
                 )
 
+        assets = _read_assets(data.get("assets", {}))
         nvd_collected_at = data.get("nvd_collected_at")
         match_rules = data.get("match_rules", 1)
         if type(match_rules) is not int or match_rules < 1:
@@ -141,6 +156,7 @@ def load_state(path: str | Path) -> AlertState | None:
             entries=entries,
             nvd_collected_at=None if nvd_collected_at is None else _read_time(nvd_collected_at),
             match_rules=match_rules,
+            assets=assets,
         )
     except FileNotFoundError:
         if Path(path).is_symlink():
@@ -148,6 +164,43 @@ def load_state(path: str | Path) -> AlertState | None:
         return None
     except (OSError, KeyError, TypeError, ValueError, RecursionError) as exc:
         raise StateError(f"Invalid or unreadable alert state at {path}") from exc
+
+
+def _text(value: object) -> str:
+    if not isinstance(value, str):
+        raise ValueError("expected text")
+    return value
+
+
+def _read_assets(data: object) -> dict[str, AssetRecord]:
+    if not isinstance(data, dict):
+        raise ValueError("invalid assets")
+    assets = {}
+    for asset_id, record in data.items():
+        if not asset_id.strip() or not isinstance(record, dict) or set(record) - {"compared", "last_discovery", "resolved"}:
+            raise ValueError("invalid asset record")
+        compared, last, resolved = record["compared"], record.get("last_discovery"), record.get("resolved", [])
+        if not isinstance(compared, str) or not compared.strip():
+            raise ValueError("invalid compared version")
+        if last is not None:
+            if not isinstance(last, dict) or set(last) != {"banner_version", "compared", "checked_at", "status"}:
+                raise ValueError("invalid last discovery")
+            last = LastDiscovery(banner_version=last["banner_version"], compared=last["compared"],
+                                 checked_at=_read_time(_text(last["checked_at"])),
+                                 status=last["status"])
+        if not isinstance(resolved, list) or any(normalize_cve_id(_text(cve)) != cve for cve in resolved):
+            raise ValueError("invalid resolved list")
+        assets[asset_id] = AssetRecord(compared=compared, last_discovery=last, resolved=tuple(sorted(set(resolved))))
+    return assets
+
+
+def _write_asset(record: AssetRecord) -> dict[str, object]:
+    data: dict[str, object] = {"compared": record.compared}
+    if record.last_discovery is not None:
+        data["last_discovery"] = record.last_discovery.to_dict()
+    if record.resolved:
+        data["resolved"] = sorted(record.resolved)
+    return data
 
 
 def save_state(state: AlertState, path: str | Path) -> None:
@@ -173,6 +226,8 @@ def save_state(state: AlertState, path: str | Path) -> None:
         "entries": entries,
         "match_rules": state.match_rules,
     }
+    if state.assets:
+        data["assets"] = {asset_id: _write_asset(record) for asset_id, record in sorted(state.assets.items())}
 
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -269,4 +324,5 @@ def apply(
         entries=entries,
         nvd_collected_at=None if state is None else state.nvd_collected_at,
         match_rules=match_rules,
+        assets={} if state is None else state.assets,
     )

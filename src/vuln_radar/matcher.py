@@ -46,7 +46,6 @@ from .models import (
     EXCLUDE_EXPLICIT,
     EXCLUDE_NOT_LISTED,
     EXCLUDE_RANGE,
-    DISCOVERY_DISTRO,
     DOWNGRADE_DISTRO,
     MATCH_CONFIRMED,
     VERSION_SCHEME_YEAR,
@@ -585,7 +584,7 @@ DISTRO_NOTE = "자동 확인 배너가 배포판 패키지 표기라 백포트�
 def _distro_downgrade(result: MatchResult, asset: Asset) -> MatchResult:
     """배포판 패키지 배너로 확인한 자산은 범위 안이어도 확인 필요로 둔다(버전 문자열과 실제 패치 수준이 다를 수 있다)."""
     discovery = asset.discovery
-    if discovery is None or discovery.status != DISCOVERY_DISTRO or result.status != MATCH_CONFIRMED:
+    if discovery is None or not discovery.distro or result.status != MATCH_CONFIRMED:
         return result
     return MatchResult(result.cve_id, result.asset_id, result.basis, f"{result.evidence}; {DISTRO_NOTE}",
                        result.compared_version, downgraded=DOWNGRADE_DISTRO)
