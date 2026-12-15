@@ -22,6 +22,10 @@
 
 ## 2. 데이터 흐름과 신뢰 경계
 
+![LLM 요약 방어 흐름](defense-flow.png)
+
+- 편집용 원본: [defense-flow.svg](defense-flow.svg). 문서에는 PNG를 씀(SVG를 이미지로 넣으면 한글 글꼴 대체가 뷰어마다 다름)
+
 ```
  [외부 피드]                  [vuln-radar (GitHub Actions)]                 [Gemini API]        [슬랙]
  CISA KEV ─┐                                                                                 

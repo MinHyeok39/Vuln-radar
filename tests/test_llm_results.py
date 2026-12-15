@@ -94,3 +94,19 @@ def test_deploy_keeps_results_folder():
     assert "results" not in script  # 지우거나 bot-state로 덮어쓰지 않는다
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert "site/data/" in ignore and not any(line.strip().startswith("site/results") for line in ignore)
+
+
+def test_defense_flow_figure_is_png_in_markdown_with_svg_source():
+    """방어 흐름 그림: Markdown에는 PNG만(SVG를 이미지로 넣으면 한글 글꼴 대체가 뷰어마다 다름). SVG는 편집용 원본."""
+    assert (DOCS / "defense-flow.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    assert (DOCS / "defense-flow.svg").read_text(encoding="utf-8").lstrip().startswith("<svg")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    model = (DOCS / "threat-model.md").read_text(encoding="utf-8")
+    assert "![LLM 요약 방어 흐름](docs/llm-security/defense-flow.png)" in readme
+    assert "[threat-model.md](docs/llm-security/threat-model.md)" in readme
+    section = model.split("## 2. 데이터 흐름과 신뢰 경계", 1)[1].split("## 3.", 1)[0]
+    # 그림이 기존 텍스트 도식 위에 있고, 텍스트 도식은 그대로 남아 있음
+    assert section.index("![LLM 요약 방어 흐름](defense-flow.png)") < section.index("```")
+    assert "[외부 피드]" in section and "사실 필드" in section
+    for text in (readme, model):
+        assert not re.search(r"!\[[^\]]*\]\([^)]*\.svg\)", text)  # SVG를 이미지로 넣지 않음

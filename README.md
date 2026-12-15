@@ -274,6 +274,10 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
 등급·CVSS·EPSS·KEV·버전·링크는 지금처럼 데이터에서 만들고, LLM 출력은 이 값들에 쓰지 않는다.
 위협과 대응은 [docs/llm-security/threat-model.md](docs/llm-security/threat-model.md).
 
+![LLM 요약 방어 흐름](docs/llm-security/defense-flow.png)
+
+입력 정리 → 프롬프트 격리 → 출력 검증을 통과한 요약만 "AI 요약(참고용)"으로 붙이고, 사실 필드는 데이터에서 만듦(신뢰 경계·위협별 대응: [threat-model.md](docs/llm-security/threat-model.md))
+
 - 대시보드: 스캔 때 `llm_cache.json`에서 `dashboard.json` `ai_summaries`(CVE별 요약·조치·모델·생성 시각)로 옮겨 취약점
   상세에 표시. items에 있는 CVE만, 새 LLM 호출 없음
   - 옮길 때 슬랙과 같은 출력 검사(제어 문법·링크·제어 문자·한국어·길이 200/100자)와 30일 만료를 다시 적용
