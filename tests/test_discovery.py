@@ -302,7 +302,7 @@ def _apache_record():
 
 
 def test_pipeline_uses_discovered_versions_and_records_them(tmp_path, world, slack):
-    probes, _ = _probes(http="Apache/2.4.58 (Unix)", ssh=b"SSH-2.0-OpenSSH_9.3p1\r\n")
+    probes, _ = _probes(http="Apache/2.4.58 (Unix)", ssh=b"SSH-2.0-OpenSSH_9.3\r\n")  # 실제 컨테이너 배너(Actions #18)
     assert _run(tmp_path, [], discovery_probes=probes) == 0  # 기준선
     world["nvd"] = world["nvd"] + [_apache_record()]
     slack.payloads.clear()
@@ -310,7 +310,8 @@ def test_pipeline_uses_discovered_versions_and_records_them(tmp_path, world, sla
     assert _run(tmp_path, lines, discovery_probes=probes) == 0
     assert any(line.startswith("[자동 확인] web-01: http_server_header http://127.0.0.1:8080/ → 2.4.58")
                and "선언값 2.4.58" in line for line in lines)
-    assert any(line.startswith("[자동 확인] ssh-01: ssh_banner 127.0.0.1:2222 → 9.3p1") for line in lines)
+    assert ("[자동 확인] ssh-01: ssh_banner 127.0.0.1:2222 → 9.3p1 (배너 'SSH-2.0-OpenSSH_9.3', "
+            "배너 버전 9.3과 맞는 더 자세한 선언값 9.3p1로 비교)") in lines
     assert not any("[경고]" in line for line in lines)
     body = json.dumps(slack.payloads, ensure_ascii=False)
     assert "Apache HTTP Server 2.4.58 (자동 확인)" in body
@@ -320,7 +321,9 @@ def test_pipeline_uses_discovered_versions_and_records_them(tmp_path, world, sla
     assert web == {"method": "http_server_header", "target": "http://127.0.0.1:8080/", "status": "ok",
                    "checked_at": "2026-12-11T06:00:00Z", "declared_version": "2.4.58", "version": "2.4.58",
                    "product": "Apache", "banner": "Apache/2.4.58 (Unix)", "detail": None}
-    assert assets["ssh-01"]["discovery"]["banner"] == "SSH-2.0-OpenSSH_9.3p1"
+    ssh = assets["ssh-01"]
+    assert ssh["discovery"]["banner"] == "SSH-2.0-OpenSSH_9.3" and ssh["discovery"]["version"] == "9.3"
+    assert ssh["version"] == "9.3p1"  # 매칭·표시는 더 자세한 선언값
     assert sum(1 for a in assets.values() if a["discovery"] is None) == 12  # 나머지는 선언(가상)
 
 
@@ -337,6 +340,29 @@ def test_pipeline_continues_with_declared_versions_when_discovery_fails(tmp_path
     board = json.loads((tmp_path / "state" / "dashboard.json").read_text(encoding="utf-8"))
     web = next(a for a in board["assets"] if a["id"] == "web-01")
     assert web["version"] == "2.4.58" and web["discovery"]["status"] == "unreachable"
+
+
+ASSET_SSH = ASSETS["ssh-01"]
+
+
+@pytest.mark.parametrize(("banner", "declared", "used", "refines"), [
+    ("SSH-2.0-OpenSSH_9.3", "9.3p1", "9.3p1", True),     # 업스트림 portable 빌드: 이식판 번호가 배너에 없다
+    ("SSH-2.0-OpenSSH_9.3p1", "9.3p1", "9.3p1", False),  # 같으면 그대로
+    ("SSH-2.0-OpenSSH_9.6", "9.3p1", "9.6", False),      # 다른 버전이면 배너 버전
+    ("SSH-2.0-OpenSSH_9.3", "9.30", "9.3", False),       # 숫자가 이어지면 다른 버전
+    ("SSH-2.0-OpenSSH_9.3p1", "9.3", "9.3p1", False),    # 배너가 더 자세하면 배너
+])
+def test_declared_version_that_refines_the_banner_is_used(banner, declared, used, refines):
+    asset = Asset(**{**{k: getattr(ASSET_SSH, k) for k in ("id", "vendor", "product", "discover")}, "version": declared})
+    (updated,), (result,) = discover_assets([asset], NOW, _probes(ssh=banner)[0])
+    assert result.refines is refines and result.used_version == used and updated.version == used
+    assert result.version == banner.split("_")[1]  # 기록에는 배너가 말한 버전 그대로
+
+
+def test_http_banner_with_minor_only_keeps_declared_patch():
+    asset = Asset(**{**{k: getattr(ASSETS["web-01"], k) for k in ("id", "vendor", "product", "discover")}, "version": "2.4.58"})
+    (updated,), (result,) = discover_assets([asset], NOW, _probes(http="Apache/2.4")[0])
+    assert result.refines and updated.version == "2.4.58"
 
 
 def test_discovery_result_validation():

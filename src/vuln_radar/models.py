@@ -318,6 +318,24 @@ class Discovery:
     def found(self) -> bool:
         return self.status in (DISCOVERY_OK, DISCOVERY_DISTRO)
 
+    @property
+    def refines(self) -> bool:
+        """선언값이 배너 버전을 더 자세히 적은 것인지(배너 "9.3" ↔ 선언 "9.3p1", 배너 "2.4" ↔ 선언 "2.4.58").
+
+        OpenSSH portable 업스트림 빌드는 배너에 이식판 번호(p1)를 싣지 않는다("SSH-2.0-OpenSSH_9.3"). 이때 배너는
+        선언값과 맞고 선언값이 더 자세하므로 비교는 선언값으로 한다. "9.3" ↔ "9.30"처럼 숫자가 이어지면 다른 버전이다.
+        """
+        if not self.found or self.version == self.declared or not self.declared.startswith(self.version):
+            return False
+        return not self.declared[len(self.version)].isdigit()
+
+    @property
+    def used_version(self) -> str | None:
+        """매칭에 쓰는 버전. 찾았으면 배너 버전(선언값이 더 자세하면 선언값), 못 찾았으면 None(선언값 그대로)."""
+        if not self.found:
+            return None
+        return self.declared if self.refines else self.version
+
     def to_dict(self) -> dict[str, Any]:
         return {"method": self.method, "target": self.target, "status": self.status,
                 "checked_at": self.checked_at.astimezone(UTC).isoformat().replace("+00:00", "Z"),

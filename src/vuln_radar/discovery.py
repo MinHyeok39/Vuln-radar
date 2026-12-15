@@ -82,7 +82,10 @@ def parse_http_server(banner: str) -> Parsed | None:
 
 
 def parse_ssh_banner(banner: str) -> Parsed | None:
-    """SSH 식별 문자열. 예: "SSH-2.0-OpenSSH_9.3p1" → OpenSSH 9.3p1. 버전 뒤 접미사나 주석이 있으면 배포판."""
+    """SSH 식별 문자열. 예: "SSH-2.0-OpenSSH_9.3p1" → OpenSSH 9.3p1. 버전 뒤 접미사나 주석이 있으면 배포판.
+
+    업스트림 portable 빌드는 이식판 번호 없이 "SSH-2.0-OpenSSH_9.3"을 보낸다(Discovery.refines 참고).
+    """
     found = _SSH.fullmatch(banner)
     if not found:
         return None
@@ -170,8 +173,9 @@ def discover_asset(asset: Asset, now: datetime, probes: Mapping[str, Probe] | No
 
 
 def apply_discovery(asset: Asset, discovery: Discovery) -> Asset:
-    """찾았으면 그 버전으로 매칭하도록 version을 바꾸고 비교용 match_version은 비운다. 못 찾았으면 선언값 그대로."""
-    if discovery.found:
+    """찾았으면 그 버전으로 매칭하도록 version을 바꾸고 비교용 match_version은 비운다. 못 찾았거나 선언값이 배너
+    버전을 더 자세히 적은 것이면(Discovery.refines) 선언값 그대로."""
+    if discovery.found and not discovery.refines:
         return dataclasses.replace(asset, version=discovery.version, match_version=None, discovery=discovery)
     return dataclasses.replace(asset, discovery=discovery)
 
@@ -209,8 +213,10 @@ def log_line(asset_id: str, discovery: Discovery) -> str:
     """실행 로그 한 줄. 실패는 [경고]로 시작한다. 배너는 정리본만 쓴다."""
     if discovery.found:
         extra = ", 배포판 패키지라 이 자산의 확정은 확인 필요로 낮춤" if discovery.status == DISCOVERY_DISTRO else ""
-        return (f"[자동 확인] {asset_id}: {discovery.method} {discovery.target} → {discovery.version} "
-                f"(배너 {discovery.banner!r}, 선언값 {discovery.declared}{extra})")
+        declared = (f"배너 버전 {discovery.version}과 맞는 더 자세한 선언값 {discovery.declared}로 비교"
+                    if discovery.refines else f"선언값 {discovery.declared}")
+        return (f"[자동 확인] {asset_id}: {discovery.method} {discovery.target} → {discovery.used_version} "
+                f"(배너 {discovery.banner!r}, {declared}{extra})")
     reason = STATUS_TEXT[discovery.status] + (f": {discovery.detail}" if discovery.detail else "")
     return (f"[경고] {asset_id} 자동 확인 실패({reason}, {discovery.method} {discovery.target}). "
             f"선언값 {discovery.declared}로 계속")

@@ -1,6 +1,7 @@
 # 시연용 OpenSSH 9.3p1: 업스트림 portable 소스를 sha256으로 검증해 빌드한다.
 # 배포판 패키지(예: Debian openssh-server)는 보안 수정을 버전을 올리지 않고 백포트하고 배너에 배포판 접미사를 붙여서,
-# 배너 버전과 실제 패치 수준이 다를 수 있다. 업스트림 빌드는 배너("SSH-2.0-OpenSSH_9.3p1")가 실제 코드와 같다.
+# 배너 버전과 실제 패치 수준이 다를 수 있다. 업스트림 빌드는 배너("SSH-2.0-OpenSSH_9.3")가 실제 코드와 같다.
+# 업스트림 배너에는 이식판 번호(p1)가 없다(`ssh -V`에만 나온다). 자동 확인은 선언값 9.3p1이 배너 9.3과 맞으면 선언값으로 비교한다.
 # 체크섬: https://www.openssh.com/txt/release-9.3 의 SHA256(base64 6bq6dwGnalHz2Fpiw4OjydzZf6kAuFm8fbEUwYaK+Kg=)을 16진수로 바꾼 값.
 ARG BASE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 

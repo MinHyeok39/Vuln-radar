@@ -19,7 +19,7 @@ services:
       retries: 30
 
   ssh:
-    # OpenSSH 9.3p1 업스트림 소스 빌드(sha256 검증, ssh/Dockerfile). 배너 "SSH-2.0-OpenSSH_9.3p1"만 읽는다(로그인 계정 없음)
+    # OpenSSH 9.3p1 업스트림 소스 빌드(sha256 검증, ssh/Dockerfile). 배너 "SSH-2.0-OpenSSH_9.3"만 읽는다(로그인 계정 없음)
     build: ./ssh
     image: vuln-radar-demo-ssh:9.3p1
     ports:

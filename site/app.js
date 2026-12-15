@@ -1352,8 +1352,11 @@
     const banner = d.banner ? `배너: ${str(d.banner)}` : "";
     if (d.status === "ok" || d.status === "distro") {
       const kind = d.status === "distro" ? "자동 확인(배포판 패키지 배너, 확정은 확인 필요로 낮춤)" : "자동 확인(배너)";
+      // 배너가 덜 자세하면(OpenSSH 업스트림 "9.3" ↔ 선언 "9.3p1") 선언값으로 비교한다(models.Discovery.refines)
+      const refined = str(d.version) !== str(asset.version) && str(asset.version) === str(d.declared_version)
+        ? ` · 배너 ${str(d.version)}과 맞아 더 자세한 선언값으로 비교` : "";
       return el("span", { cls: "version-source found" + (d.status === "distro" ? " distro" : ""),
-        text: `버전 출처: ${kind} · ${when} · ${declared}`, title: banner });
+        text: `버전 출처: ${kind} · ${when} · ${declared}${refined}`, title: banner });
     }
     const reason = DISCOVERY_FAIL[d.status] || str(d.status) || "실패";
     return el("span", { cls: "version-source failed", title: banner,
