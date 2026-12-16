@@ -1,11 +1,7 @@
 {
  "ai_backfill": {
   "gave_up": [],
-  "waiting": [
-   "CVE-2026-147965",
-   "CVE-2026-147970",
-   "CVE-2026-148036"
-  ]
+  "waiting": []
  },
  "ai_summaries": {
   "CVE-2024-3157": {
@@ -182,6 +178,18 @@
    "model": "gemini-3.5-flash-lite",
    "summary_ko": "구글 크롬의 파일시스템에서 발생한 해제된 메모리 사용 취약점으로 인해 원격 공격자가 조작된 HTML 페이지와 사회공학 기법을 활용해 임의 코드 실행을 유발할 수 있습니다."
   },
+  "CVE-2026-147965": {
+   "action_ko": "공급업체 보안 권고를 확인하고 패치를 적용",
+   "created_at": "2026-12-16T06:22:01+00:00",
+   "model": "gemini-3.5-flash-lite",
+   "summary_ko": "윈도우용 구글 크롬의 틴트에서 발생한 범위 초과 쓰기 취약점으로 인해 원격 공격자가 조작된 HTML 페이지를 통해 샌드박스 외부에서 임의 코드를 실행할 수 있습니다."
+  },
+  "CVE-2026-147970": {
+   "action_ko": "공급업체 보안 권고를 확인하고 패치를 적용",
+   "created_at": "2026-12-16T06:22:01+00:00",
+   "model": "gemini-3.5-flash-lite",
+   "summary_ko": "구글 크롬 안드로이드 버전의 셰이프 디텍션에서 발생한 버퍼 오버플로우 취약점으로, 원격 공격자가 조작된 에이치티엠엘 페이지를 통해 샌드박스 외부에서 임의 코드를 실행할 수 있습니다."
+  },
   "CVE-2026-147998": {
    "action_ko": "공급업체 보안 권고를 확인하고 패치를 적용",
    "created_at": "2026-12-14T13:12:50+00:00",
@@ -205,6 +213,12 @@
    "created_at": "2026-12-15T21:22:14+00:00",
    "model": "gemini-3.5-flash-lite",
    "summary_ko": "구글 크롬의 GPU 버퍼 오버플로우 취약점으로 인해 원격 공격자가 조작된 HTML 페이지를 통해 샌드박스 외부에서 임의 코드를 실행할 수 있습니다."
+  },
+  "CVE-2026-148036": {
+   "action_ko": "구글 크롬을 안전한 최신 버전으로 업데이트하세요.",
+   "created_at": "2026-12-16T06:22:01+00:00",
+   "model": "gemini-3.5-flash-lite",
+   "summary_ko": "구글 안드로이드용 크롬의 페이먼츠 구성 요소에서 발생한 해제된 메모리 사용 취약점으로, 원격 공격자가 조작된 HTML 페이지와 사회공학 기법을 이용해 샌드박스 외부에서 임의 코드를 실행할 수 있습니다."
   },
   "CVE-2026-148044": {
    "action_ko": "구글 크롬 브라우저를 최신 보안 버전으로 업데이트하세요.",
@@ -258,7 +272,7 @@
    "cpe_version": null,
    "discovery": {
     "banner": "SSH-2.0-OpenSSH_9.3",
-    "checked_at": "2026-12-16T03:22:07.747140Z",
+    "checked_at": "2026-12-16T06:22:01.071961Z",
     "declared_version": "9.3p1",
     "detail": null,
     "fallback": false,
@@ -345,7 +359,7 @@
    "cpe_version": null,
    "discovery": {
     "banner": "Apache/2.4.58 (Unix)",
-    "checked_at": "2026-12-16T03:22:07.747140Z",
+    "checked_at": "2026-12-16T06:22:01.071961Z",
     "declared_version": "2.4.58",
     "detail": null,
     "fallback": false,
@@ -2500,1894 +2514,6 @@
    "title": "Microsoft Windows Link Following Vulnerability"
   },
   {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153096",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153097",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in UI in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153098",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Bluetooth in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153099",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Ruby in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153100",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in BFCache in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153101",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153102",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Contextual Tasks in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153103",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in PDF in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153104",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Parser in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153105",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Views in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153106",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Confused deputy in Mobile in Google Chrome on on Android prior to 159.0.8154.107 allowed a local attacker to obtain sensitive information via a co-installed app. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153107",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in ServiceWorker in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted Chrome extension. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153108",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153109",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153110",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebUI in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153111",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in FileSystem in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153112",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153113",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153114",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Integer overflow in Core in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153115",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Views in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153116",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Core in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153117",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebAppInstalls in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153118",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in CacheStorage in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153119",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153120",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Downloads in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153121",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper input validation in WebView in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass site isolation via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153122",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Scroll in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153123",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebAppInstalls in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153124",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Layout in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153125",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Serial in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153126",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Downloads in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153127",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect reference resolution in Downloads in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to obtain sensitive information via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153128",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in SidePanel in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153129",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153130",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Paint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153131",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in Core in Google Chrome on on Windows prior to 159.0.8154.107 allowed a local attacker to potentially execute arbitrary code outside the sandbox via a local program. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153132",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in MediaStream in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153133",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Integer overflow in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153134",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153135",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper privilege management in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153136",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153137",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Preload in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153138",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153139",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in SVG in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153140",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Safebrowsing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153141",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in PDF in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153142",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in PDFium in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153143",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebGL in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153144",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Fullscreen in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153145",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in Canvas in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153146",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds write in ANGLE in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153147",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153148",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153149",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Origin validation error in Offline in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153150",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Preload in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153151",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153152",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Views in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153153",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Sessions in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted Chrome extension. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153154",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Browser in Google Chrome on on Windows prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153155",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Missing authorization in Core in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to bypass site isolation via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153156",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper input validation in Desktop in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153157",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebAudio in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153158",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds write in Media in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153159",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Extensions in Google Chrome on on Windows prior to 159.0.8154.107 allowed a local attacker to execute arbitrary code outside the sandbox via a local program. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153160",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153161",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use of released resource in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153162",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in XML in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153163",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153164",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Input in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153165",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebUI in Google Chrome prior to 159.0.8154.107 allowed a local attacker to potentially execute arbitrary code outside the sandbox via UI Interaction. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153166",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds read in CacheStorage in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153167",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Autofill in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153168",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Grid in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153169",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153170",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Ozone in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153171",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds write in Dawn in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153172",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153173",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CustomTabs in Google Chrome on on Android prior to 159.0.8154.107 allowed a local attacker leveraging social engineering to execute arbitrary code outside the sandbox via a co-installed app. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153174",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Inline in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153175",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Model in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153176",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Layout in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153177",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Input in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153178",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in ViewTransitions in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153179",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153180",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds read in Video in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153181",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebAppInstalls in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153182",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in XML in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153183",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153184",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Headless in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153185",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Inline in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153186",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in Bindings in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153187",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Inline in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153188",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153189",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153190",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Ruby in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153191",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Auth in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153192",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153193",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Auth in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153194",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in File in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153195",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153196",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebUI in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153197",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Layout in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153198",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Messaging in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153199",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153200",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Ruby in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153201",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Core in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153202",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153203",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153204",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Geometry in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153205",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153206",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in FileSystem in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153207",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153208",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Fullscreen in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153209",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Missing authorization in MediaCapture in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted Chrome extension. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153210",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Canvas in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153211",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in ViewTransitions in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153212",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in ServiceWorker in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153213",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper initialization in Simple in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153214",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Bindings in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153215",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Grid in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153216",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Web Authentication (Passkeys & Security Keys) in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153217",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOMStorage in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153218",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Non-equivalent data transformation in WebSQL in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to bypass web origin policy via a crafted HTML page. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153219",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Frames in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153220",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in TabStrip in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153221",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Translate in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153222",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153223",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Missing authorization in PDF in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153224",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in Turbolev in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153225",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Media in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153226",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in Dawn in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153227",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Expired pointer dereference in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153228",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Safebrowsing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153229",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebGL in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153230",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Blink in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153231",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in XML in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153232",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in Tint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153233",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Canvas in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153234",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds read in Video in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153235",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153236",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Safebrowsing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153237",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153238",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Paint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153239",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in Device in Google Chrome prior to 159.0.8154.107 allowed an adjacent attacker to execute arbitrary code outside the sandbox via a malicious peripheral. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153240",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incomplete cleanup in Simple in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153241",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153242",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Layout in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153243",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Permissions in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153244",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153245",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Omnibox in Google Chrome on on Windows prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153246",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Privilege elevation in Sandbox in Google Chrome on on Mac prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain sensitive information via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153247",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Inline in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153248",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Animation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153249",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153250",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in DOM in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153251",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Desktop in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153252",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Editing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153253",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153254",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Origin validation error in Downloads in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153255",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in FileSystem in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153256",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in TabStrip in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153257",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incomplete cleanup in PDF in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153258",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Free of non-heap memory in XML in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153259",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Missing authorization in SiteIsolation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153260",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Core in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153261",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153262",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153263",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect reference resolution in Desktop in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via crafted network traffic. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153264",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Race condition in Editing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153265",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153266",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in Turbolev in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153267",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use of released resource in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153268",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Network in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153269",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153270",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in SVG in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153271",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Sessions in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted Chrome extension. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153272",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in PDF in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to bypass system access restrictions via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153273",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Selection in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153274",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Input in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153275",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Editing in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153276",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in Dawn in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153277",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in TrustedWebActivities in Google Chrome on on Android prior to 159.0.8154.107 allowed a local attacker to bypass system access restrictions via a co-installed app. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153278",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in WebCodecs in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153279",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Input in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153280",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in BFCache in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153281",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153282",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Media in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153283",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Autofill in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153284",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in SiteIsolation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153285",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153286",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Accessibility in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153287",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in ServiceWorker in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153288",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper state validation in History in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153289",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds write in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153290",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in Dawn in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153291",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in PictureInPicture in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153292",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Canvas in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153293",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incomplete cleanup in GuestView in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153294",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Memory corruption in ShapeDetection in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153295",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to read memory inside the sandbox via a crafted HTML page. (Chromium security severity: Medium)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153296",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153297",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in Tint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153298",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect reference resolution in OptimizationGuide in Google Chrome on on Mac prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to obtain sensitive information via crafted network traffic. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153299",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153300",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in AppManifest in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153301",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153302",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in SiteIsolation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153303",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in MediaStream in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153304",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper input validation in CustomTabs in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to bypass site isolation via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153305",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds read in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153306",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153307",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Paint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153308",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Buffer overflow in ThreadPool in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153309",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "UI misrepresentation in Payments in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to spoof UI elements via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153310",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Cache in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153311",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Information leak in Paint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153312",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Information leak in Loader in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to leak cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153313",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Incorrect authorization in Media in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153314",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in MediaCapture in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153315",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Paint in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153316",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in PageInfo in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153317",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Uninitialized resource in Skia in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153318",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in OptimizationGuide in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153319",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Missing authorization in Navigation in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to bypass site isolation via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153320",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Layout in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153321",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Workers in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153322",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Bluetooth in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153323",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Fieldset in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153324",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Type confusion in Tint in Google Chrome on on Android prior to 159.0.8154.107 allowed a remote attacker to read memory outside the sandbox via a crafted HTML page. (Chromium security severity: Critical)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153325",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in CSS in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153326",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in SidePanel in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to potentially execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153327",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Concurrent execution using shared resource with improper synchronization in WebCodecs in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to obtain cross-origin data via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153328",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Use after free in Omnibox in Google Chrome prior to 159.0.8154.107 allowed a remote attacker leveraging social engineering to execute arbitrary code outside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153329",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Improper state validation in FileSystem in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to bypass web origin policy via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153330",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "UI misrepresentation in Autofill in Google Chrome prior to 159.0.8154.107 allowed a remote attacker who had compromised the renderer process and leveraged social engineering to spoof UI elements via a crafted HTML page. (Chromium security severity: Low)"
-  },
-  {
-   "asset_id": "brw-01",
-   "cve_id": "CVE-2026-153331",
-   "evidence": "CNA chrome-cve-admin@google.com Google Chrome (영향 범위 v >= 159.0.8154.107, v < 159.0.8154.107에 자산 120.0.6099.199 없음)",
-   "in_kev": false,
-   "reason": "range",
-   "title": "Out of bounds write in V8 in Google Chrome prior to 159.0.8154.107 allowed a remote attacker to execute arbitrary code inside the sandbox via a crafted HTML page. (Chromium security severity: High)"
-  },
-  {
    "asset_id": "was-01",
    "cve_id": "CVE-2026-34486",
    "evidence": "CNA security@apache.org Apache Software Foundation Apache Tomcat (영향 범위 v == 11.0.20; v == 10.1.53; v == 9.0.116에 자산 10.1.18 없음); NVD CPE cpe:2.3:a:apache:tomcat:9.0.116:*:*:*:*:*:*:* (v == 9.0.116); NVD CPE cpe:2.3:a:apache:tomcat:10.1.53:*:*:*:*:*:*:* (v == 10.1.53)",
@@ -4421,13 +2547,13 @@
   }
  ],
  "feeds": {
-  "cache_count": 410,
+  "cache_count": 412,
   "kev_count": 1828,
-  "nvd_count": 304,
-  "nvd_from": "2026-12-15T23:22:09+00:00",
-  "nvd_to": "2026-12-16T03:22:07+00:00"
+  "nvd_count": 137,
+  "nvd_from": "2026-12-16T02:22:07+00:00",
+  "nvd_to": "2026-12-16T06:22:01+00:00"
  },
- "generated_at": "2026-12-16T03:22:07+00:00",
+ "generated_at": "2026-12-16T06:22:01+00:00",
  "items": [
   {
    "asset": {
@@ -4453,7 +2579,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA security@atlassian.com Atlassian Confluence Server (v >= 6.7.0, v < unspecified, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4484,7 +2610,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA security@atlassian.com Atlassian Confluence (v >= 2.0.0, v < unspecified, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4515,7 +2641,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA psirt@adobe.com Adobe Acrobat Reader (v >= unspecified, v <= None, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4546,7 +2672,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA security@atlassian.com Atlassian Confluence Server (v >= 6.14.0, v < unspecified, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4577,7 +2703,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA security@atlassian.com Atlassian Confluence Server (v >= 7.5.0, v < unspecified, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4608,7 +2734,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA psirt@adobe.com Adobe Acrobat Reader (v >= unspecified, v <= None, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4639,7 +2765,7 @@
    "evidence": "KEV 이름 일치 (Linux / Kernel), 버전 정보 없음",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4670,7 +2796,7 @@
    "evidence": "버전 경계 'next of 1.3.0'은 packaging으로 비교할 수 없음; CNA security@atlassian.com Atlassian Confluence Data Center (v >= next of 1.3.0, v < unspecified, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4701,7 +2827,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.6)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4732,7 +2858,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.9)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4763,7 +2889,7 @@
    "evidence": "버전 경계 'unspecified'은 packaging으로 비교할 수 없음; CNA psirt@adobe.com Adobe Acrobat Reader (v >= unspecified, v <= None, status=affected)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4794,7 +2920,7 @@
    "evidence": "하한만 적은 누적 표기('>= 8.0.0', '>= 8.0.1', '>= 8.0.2' 등 21개)는 분기를 알 수 없어 비교하지 않음; CNA security@atlassian.com Atlassian Confluence Data Center",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4825,7 +2951,7 @@
    "evidence": "하한만 적은 누적 표기('>= 1.0.0', '>= 7.19.16', '>= 8.3.4' 등 6개)는 분기를 알 수 없어 비교하지 않음; CNA security@atlassian.com Atlassian Confluence Data Center",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4856,7 +2982,7 @@
    "evidence": "하한만 적은 누적 표기('>= 8.0.0', '>= 8.1.0', '>= 8.2.0' 등 12개)는 분기를 알 수 없어 비교하지 않음; CNA security@atlassian.com Atlassian Confluence Data Center",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4887,7 +3013,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 120.0.6099.224)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -4918,7 +3044,7 @@
    "evidence": "버전 경계 '7.2-64570-4'은 packaging으로 비교할 수 없음; NVD CPE cpe:2.3:o:synology:diskstation_manager:*:*:*:*:*:*:*:* (v >= 7.2, v < 7.2-64570-4)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4949,7 +3075,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 6.1, v < 6.1.76)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -4980,7 +3106,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3155)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5011,7 +3137,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3155)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5042,7 +3168,7 @@
    "evidence": "NVD CPE cpe:2.3:a:microsoft:exchange_server:2019:cumulative_update_13:*:*:*:*:*:* (version·update 칸 일치: 2019 cumulative_update_13)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5073,7 +3199,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3155)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5104,7 +3230,7 @@
    "evidence": "NVD CPE cpe:2.3:o:fortinet:fortios:*:*:*:*:*:*:*:* (v >= 7.2.0, v < 7.2.7)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5135,7 +3261,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3296)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5166,7 +3292,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3447)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5197,7 +3323,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3593)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5228,7 +3354,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3593)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5259,7 +3385,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3737)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5283,14 +3409,14 @@
    },
    "basis": "cpe_range",
    "compared_version": "120.0.6099.199",
-   "current": false,
+   "current": true,
    "cve_id": "CVE-2024-3157",
    "cvss": 9.6,
    "epss": 0.00848,
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 123.0.6312.122)",
    "first_seen": "2026-12-16T00:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T00:22:09+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": "2026-12-16T00:22:09+00:00",
    "priority": "high",
    "ransomware": false,
@@ -5321,7 +3447,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3737)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5352,7 +3478,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4169)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5383,7 +3509,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3880)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5414,7 +3540,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4037)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5445,7 +3571,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4037)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5476,7 +3602,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3880)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5507,7 +3633,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4037)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5538,7 +3664,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4037)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5569,7 +3695,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.3737)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5600,7 +3726,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4169)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5662,7 +3788,7 @@
    "evidence": "NVD CPE cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:* (v >= 2.4.0, v < 2.4.60)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": "2026-12-15T18:22:09+00:00",
    "priority": "urgent",
    "ransomware": false,
@@ -5693,7 +3819,7 @@
    "evidence": "NVD CPE cpe:2.3:a:veeam:veeam_backup_\\&_replication:*:*:*:*:*:*:*:* (v >= 12.0.0.1420, v < 12.2.0.334)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5724,7 +3850,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4460)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5755,7 +3881,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:x64:* (v < 10.0.22631.4169)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5786,7 +3912,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4317)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5817,7 +3943,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4317)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5848,7 +3974,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 124.0.6367.201)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5879,7 +4005,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 124.0.6367.207)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5910,7 +4036,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4460)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -5941,7 +4067,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4602)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -5972,7 +4098,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 125.0.6422.60)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6033,7 +4159,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.117)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6064,7 +4190,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 125.0.6422.112)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6095,7 +4221,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.117)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6126,7 +4252,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.120)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6157,7 +4283,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.120)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6188,7 +4314,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 128.0.6613.84)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6219,7 +4345,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 128.0.6613.84)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6250,7 +4376,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 140.0.7339.185)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6281,7 +4407,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 142.0.7444.175)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6312,7 +4438,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v <= 143.0.7499.40)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6343,7 +4469,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4751)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6374,7 +4500,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4751)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6405,7 +4531,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.4751)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6436,7 +4562,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4890)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6467,7 +4593,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.4890)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6498,7 +4624,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6529,7 +4655,7 @@
    "evidence": "NVD CPE cpe:2.3:a:apache:tomcat:*:*:*:*:*:*:*:* (v >= 10.1.1, v < 10.1.35)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6560,7 +4686,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6591,7 +4717,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6622,7 +4748,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:x64:* (v <= 10.0.22631.6060)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6653,7 +4779,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6684,7 +4810,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6715,7 +4841,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5039)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -6746,7 +4872,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 134.0.6998.177)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6777,7 +4903,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5189)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": true,
@@ -6808,7 +4934,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5335)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6839,7 +4965,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5335)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6870,7 +4996,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5335)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6901,7 +5027,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5335)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6932,7 +5058,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5335)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6963,7 +5089,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.5472)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -6994,7 +5120,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.5472)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7025,7 +5151,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.142)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7056,7 +5182,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 6.0, v < 6.1.149)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7087,7 +5213,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.154)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7118,7 +5244,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 137.0.7151.68)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7149,7 +5275,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v <= 10.0.22631.6060)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7180,7 +5306,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.6199)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7211,7 +5337,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.6345)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7242,7 +5368,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 138.0.7204.96)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7273,7 +5399,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 138.0.7204.157)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7304,7 +5430,7 @@
    "evidence": "NVD CPE cpe:2.3:o:fortinet:fortios:*:*:*:*:*:*:*:* (v >= 6.4.0, v < 7.4.7)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7489,7 +5615,7 @@
    "evidence": "지원 종료 후 공개 — 벤더 목록에 이 버전이 빠졌을 수 있음 (공개 2026-12-10, 지원 종료 2026-11-10; 같은 계열 windows_11_24h2, windows_11_25h2, windows_11_26h1 영향)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7791,7 +5917,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 149.0.7827.103)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -7852,7 +5978,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8316,7 +6442,7 @@
    "evidence": "NVD CPE cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:* (v < 10.6)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -8409,7 +6535,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 157.0.8103.50)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -8502,7 +6628,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8564,7 +6690,7 @@
    "evidence": "버전 경계 '11.0.0-M26'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M26, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8595,7 +6721,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "medium",
    "ransomware": false,
@@ -8626,7 +6752,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8657,7 +6783,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8688,7 +6814,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8719,7 +6845,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "medium",
    "ransomware": false,
@@ -8750,7 +6876,7 @@
    "evidence": "버전 경계 '11.0.0-M20'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M20, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8781,7 +6907,7 @@
    "evidence": "버전 경계 '11.0.0-M23'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M23, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8842,7 +6968,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8873,7 +6999,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -8965,7 +7091,7 @@
    "evidence": "버전 경계 '11.0.0-M1'은 packaging으로 비교할 수 없음; CNA security@apache.org Apache Software Foundation Apache Tomcat (v >= 11.0.0-M1, v <= 11.0.29, status=affected)",
    "first_seen": "2026-12-15T18:22:09+00:00",
    "in_kev": false,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "unscored",
    "ransomware": false,
@@ -15569,7 +13695,7 @@
    "evidence": "NVD CPE cpe:2.3:a:microsoft:exchange_server:2019:cumulative_update_13:*:*:*:*:*:* (version·update 칸 일치: 2019 cumulative_update_13)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -19930,7 +18056,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.6491)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -19961,7 +18087,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6649)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -19992,7 +18118,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6649)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20023,7 +18149,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6649)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20054,7 +18180,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6649)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20085,7 +18211,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6649)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20116,7 +18242,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 145.0.7632.75)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20147,7 +18273,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.170)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20239,7 +18365,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6936)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20270,7 +18396,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.6936)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20301,7 +18427,7 @@
    "evidence": "NVD CPE cpe:2.3:a:adobe:acrobat_dc:*:*:*:*:continuous:*:*:* (v < 26.001.21411)",
    "first_seen": "2026-12-14T13:12:50+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": "2026-12-14T13:12:50+00:00",
    "priority": "urgent",
    "ransomware": false,
@@ -20332,7 +18458,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 146.0.7680.80)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20363,7 +18489,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 146.0.7680.75)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20424,7 +18550,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.174)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20455,7 +18581,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 146.0.7680.177)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20486,7 +18612,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.176)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20517,7 +18643,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 5.16, v < 6.1.176)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20548,7 +18674,7 @@
    "evidence": "NVD CPE cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:* (v >= 6.0, v < 6.1.177)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20634,7 +18760,7 @@
    },
    "basis": "cpe_range",
    "compared_version": "6.1.0",
-   "current": true,
+   "current": false,
    "cve_id": "CVE-2026-62840",
    "cvss": 7.0,
    "epss": 0.00202,
@@ -20672,7 +18798,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:*:* (v < 10.0.22631.7517)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20733,7 +18859,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.7582)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20795,7 +18921,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 152.0.7977.82)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -20888,7 +19014,7 @@
    "evidence": "NVD CPE cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:* (v < 153.0.8010.36)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -21041,7 +19167,7 @@
    "evidence": "NVD CPE cpe:2.3:o:microsoft:windows_11_23h2:*:*:*:*:*:*:arm64:* (v < 10.0.22631.7652)",
    "first_seen": "2026-12-11T07:00:46+00:00",
    "in_kev": true,
-   "last_seen": "2026-12-16T03:22:07+00:00",
+   "last_seen": "2026-12-16T06:22:01+00:00",
    "notified_at": null,
    "priority": "urgent",
    "ransomware": false,
@@ -21170,7 +19296,7 @@
   }
  ],
  "match_rules": 2,
- "nvd_collected_at": "2026-12-16T03:22:07+00:00",
+ "nvd_collected_at": "2026-12-16T06:22:01+00:00",
  "rules": {
   "high": [
    "confirmed",
