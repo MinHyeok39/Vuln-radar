@@ -193,6 +193,11 @@ button {
   align-items: start;
 }
 
+/* KISA 보안공지: 한 칸 전체 폭 */
+.row-e {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .kpis {
   display: grid;
   gap: var(--gap);
@@ -878,7 +883,8 @@ select.input {
   border-color: var(--line);
 }
 
-.b-eol {
+.b-eol,
+.b-warn {
   background: rgba(255, 165, 77, 0.14);
   color: var(--high);
   border-color: rgba(255, 165, 77, 0.3);
@@ -887,6 +893,13 @@ select.input {
 .b-muted {
   color: var(--tx3);
   border-color: var(--line);
+}
+
+/* 취약점 목록: KISA 보안공지에 나온 CVE */
+.b-kisa {
+  margin-left: 6px;
+  color: var(--tx2);
+  border-color: var(--tx3);
 }
 
 .b-ok {
@@ -1807,6 +1820,103 @@ button.heat-cell:hover {
   border-radius: var(--radius-in);
   color: var(--tx3);
   font-size: 12px;
+}
+
+/* KISA 보안공지 카드와 취약점 상세의 공지 줄. 제목은 피드에서 온 글자라 textContent로만 들어간다. */
+.kisa-list,
+.kisa-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kisa-list {
+  max-height: 396px;
+  overflow-y: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-in);
+  background: var(--inner);
+}
+
+.kisa-item {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.kisa-item + .kisa-item {
+  border-top: 1px solid var(--line-soft);
+}
+
+.kisa-date {
+  color: var(--tx3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kisa-link,
+.kisa-title {
+  color: var(--tx);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.kisa-link {
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  justify-self: start;
+}
+
+.kisa-link:hover {
+  color: var(--accent);
+  border-bottom-color: rgba(240, 70, 90, 0.6);
+}
+
+#kisa-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.kisa-lines {
+  gap: 4px;
+}
+
+.kisa-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+
+.kisa-bulk {
+  color: var(--tx3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .kisa-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .kisa-item .badge {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .kisa-item .kisa-link,
+  .kisa-item .kisa-title {
+    grid-column: 1 / -1;
+  }
 }
 
 /* 취약점 상세의 AI 요약(dashboard.json ai_summaries). 글은 textContent로만 들어간다. */

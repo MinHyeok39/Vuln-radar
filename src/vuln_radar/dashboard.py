@@ -32,6 +32,13 @@ dashboard.json 형식 version 3(2에서 필드만 추가):
 - ai_summaries: items의 CVE 중 검증을 통과한 AI 요약(llm_cache.json에서 옮김).
 - ai_backfill(필드 추가): 요약 없이 알림이 나간 긴급·높음 CVE의 요약 보충 상태. {"waiting": 다음 실행에서 다시 만들
   CVE, "gave_up": 출력 검증에 3회 걸려 그만둔 CVE}. items에 있는 CVE만, CVE ID순. 보충을 하지 않는 실행은 둘 다 빈 목록.
+- kisa(필드 추가, 표시 전용): KISA 보안공지 누적 기록(kisa_notices.py)에서 옮긴 값. {status: 마지막 수집 결과
+  "ok"|"failed", fetched_at, last_ok_at, since: 누적을 시작한 시각, total: 누적 공지 수, notices: 최근 30건
+  [{id, title, published, cve_count, matched_records, matched_assets, kind: "cve"|"no_cve"}]}. matched_*는 그 공지의
+  CVE를 가진 items 수와 자산 수다. 링크 주소는 넣지 않는다(화면이 형식을 확인한 id로 만든다).
+  config.yaml kisa.enabled가 false면 이 키 자체를 두지 않는다.
+- items[].kisa(필드 추가): 그 CVE가 나온 공지가 있을 때만. {total: 공지 수, notices: 최근 3건 [{id, published, title,
+  cve_count, bulk}]}. bulk는 CVE가 20개를 넘는 정기 공지다. 실행마다 전체 항목에 대해 다시 계산한다.
 """
 
 from __future__ import annotations
@@ -48,6 +55,7 @@ from typing import Any
 import yaml
 
 from .fsutil import replace_file
+from .kisa_notices import NoticeIndex, dashboard_field, item_links, notices_by_cve
 from .models import Asset, Exclusion, MatchResult, PriorityResult
 from .state import AlertState
 
@@ -510,6 +518,8 @@ class DashboardInput:
     ai_summaries: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     # 요약 보충 상태: {"waiting": 요약을 기다리는 CVE, "gave_up": 그만둔 CVE}. items에 있는 CVE만 쓴다.
     ai_backfill: Mapping[str, Iterable[str]] = field(default_factory=dict)
+    # KISA 보안공지 누적 기록(표시 전용). None이면(kisa.enabled: false) kisa 키와 items[].kisa를 두지 않는다.
+    kisa: NoticeIndex | None = None
 
 
 def build_dashboard(data: DashboardInput) -> dict[str, Any]:
@@ -564,6 +574,14 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         item.update(times(key))
         items[key] = item
 
+    # KISA 보안공지 연결(표시 전용). 직전 dashboard.json에서 이어 쓴 항목에 남은 값은 버리고 전체를 다시 계산한다.
+    kisa_by_cve = notices_by_cve(data.kisa)
+    for (cve_id, _), item in items.items():
+        item.pop("kisa", None)
+        links = item_links(kisa_by_cve, cve_id)
+        if links is not None:
+            item["kisa"] = links
+
     item_cves = {cve_id for cve_id, _ in items}
     return {
         "version": DASHBOARD_VERSION,
@@ -590,7 +608,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
             key: sorted(item_cves & set(data.ai_backfill.get(key, ())))
             for key in ("waiting", "gave_up")
         },
-    }
+    } | ({} if data.kisa is None else {"kisa": dashboard_field(data.kisa, sorted(items))})
 
 
 def _excluded_dict(exclusion: Exclusion, data: DashboardInput) -> dict[str, Any]:

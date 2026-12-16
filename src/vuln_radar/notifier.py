@@ -176,22 +176,33 @@ def run_summary(header: RunHeader) -> str:
     return " · ".join(parts)
 
 
-def alert_context(alert: Alert, run: RunInfo | None) -> str:
-    """알림 맨 아래 한 줄. 예: NVD 공개 2026-12-10 · KEV 등록 2026-12-12 · 스캔 12/15 09:21 KST · #17. 값이 없는 칸은 뺀다."""
-    parts = []
+class _Escaped(str):
+    """이미 이스케이프한 mrkdwn. _fields가 다시 이스케이프하지 않는다."""
+
+
+def alert_context(alert: Alert, run: RunInfo | None, *, mrkdwn: bool = False) -> str:
+    """알림 맨 아래 한 줄. 값이 없는 칸은 뺀다.
+
+    예: NVD 공개 2026-12-10 · KEV 등록 2026-12-12 · KISA 보안공지 12-14 · 스캔 12/15 09:21 KST · #17
+    mrkdwn=True면 슬랙에 그대로 넣을 수 있게 칸마다 이스케이프하고, KISA 보안공지 칸만 링크(<주소|글자>)로 만든다.
+    링크 주소는 형식을 확인한 공지 id로 만든 것이고(models.kisa_notice_url) 글자는 날짜(KST)만 든 고정 형식이라
+    피드에서 온 글자가 들어가지 않는다.
+    """
+    parts: list[str] = []
     if alert.published is not None:
         parts.append(f"NVD 공개 {alert.published.isoformat()}")
     if alert.kev_date_added is not None:
         parts.append(f"KEV 등록 {alert.kev_date_added.isoformat()}")
+    if alert.kisa is not None:
+        label = f"KISA 보안공지 {to_kst(alert.kisa.published):%m-%d}"
+        parts.append(_Escaped(f"<{alert.kisa.url}|{label}>") if mrkdwn else label)
     if run is not None:
         parts.append(f"스캔 {to_kst(run.started_at):%m/%d %H:%M} KST")
         if run.number is not None:
             parts.append(f"#{run.number}")
+    if mrkdwn:
+        return " · ".join(part if isinstance(part, _Escaped) else escape_slack(part) for part in parts)
     return " · ".join(parts)
-
-
-class _Escaped(str):
-    """이미 이스케이프한 mrkdwn. _fields가 다시 이스케이프하지 않는다."""
 
 
 def compared_suffix(display: str | None, compared: str | None) -> str:
@@ -386,10 +397,10 @@ class SlackNotifier(Notifier):
                 "url": alert.nvd_url,
             }],
         }
-        context = alert_context(alert, run)
+        context = alert_context(alert, run, mrkdwn=True)
         if context:
-            # 날짜·시각·번호는 데이터에서만 만든다(LLM 요약 블록과 섞지 않는다).
-            yield {"type": "context", "elements": [_mrkdwn(_truncate(escape_slack(context), 2000))]}
+            # 날짜·시각·번호는 데이터에서만 만든다(LLM 요약 블록과 섞지 않는다). KISA 보안공지 칸만 링크다.
+            yield {"type": "context", "elements": [_mrkdwn(_truncate(context, 2000))]}
 
     def _message(
         self, blocks: list[dict], keys: tuple[tuple[str, str], ...], preview: str, run: RunInfo | None = None

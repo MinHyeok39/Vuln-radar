@@ -1,6 +1,7 @@
 # 수집 → 매칭 → 우선순위 → 슬랙 알림을 돌린다. 예약 실행은 3시간마다 17분(UTC 0:17, 3:17, …, 21:17.
 # 한국 시간으로도 0:17, 3:17, …, 21:17)이고 수동 실행도 된다. 정각은 예약 실행이 몰려 늦거나 빠지므로 피한다.
 # 알림 기록(state.json)과 NVD 재조회 결과(nvd_cache.json)는 main이 아니라 bot-state 브랜치에 저장한다.
+# KISA 보안공지 누적 기록(kisa_notices.json, 표시 전용)도 같은 브랜치에 저장한다. 배포(deploy)에는 넣지 않는다.
 # 시간 제한: 정기 실행 35분, 수동 실행 95분(첫 실행 기준선은 재조회가 많아 오래 걸릴 수 있다).
 # 스캔 단계(25분·85분)와 실물 자산 시작(5분)을 합쳐도 job보다 먼저 끊겨, 시간 초과로 실패해도 그때까지의 재조회 결과는 저장한다.
 # 필요한 Secrets: SLACK_WEBHOOK_URL(필수), NVD_API_KEY(선택. 없으면 NVD 요청 사이 6초씩 기다린다).
@@ -164,7 +165,7 @@ jobs:
           set -euo pipefail
           cd .bot-state
           files=()
-          for f in state.json nvd_cache.json dashboard.json runs.json llm_cache.json; do
+          for f in state.json nvd_cache.json dashboard.json runs.json llm_cache.json kisa_notices.json; do
             if [ -f "$f" ]; then files+=("$f"); fi
           done
           if [ ${#files[@]} -eq 0 ]; then

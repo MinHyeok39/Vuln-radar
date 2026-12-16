@@ -631,6 +631,42 @@ class PriorityResult:
 
 NVD_DETAIL_URL = "https://nvd.nist.gov/vuln/detail/{cve_id}"
 
+# KISA 보안공지(KNVD) 상세 주소. 링크는 형식을 확인한 공지 id(24자리 16진수)로만 만든다(kisa_notice_url).
+KISA_NOTICE_HOST = "knvd.krcert.or.kr"
+KISA_NOTICE_PATH = "/info/vuln/notice/detail"
+_KISA_NOTICE_ID_RE = re.compile(r"[0-9a-f]{24}")
+
+
+def is_kisa_notice_id(value: Any) -> bool:
+    return isinstance(value, str) and _KISA_NOTICE_ID_RE.fullmatch(value) is not None
+
+
+def kisa_notice_url(notice_id: str) -> str:
+    if not is_kisa_notice_id(notice_id):
+        raise ValueError("invalid KISA notice id")
+    return f"https://{KISA_NOTICE_HOST}{KISA_NOTICE_PATH}?id={notice_id}"
+
+
+@dataclass(frozen=True, slots=True)
+class KisaLink:
+    """알림 맨 아래 줄에 붙이는 KISA 보안공지 링크(표시 전용). 알림을 만들거나 등급을 바꾸는 데는 쓰지 않는다.
+
+    notice_id는 형식을 확인한 공지 id, published는 공지 게시 시각(시간대 있는 값).
+    """
+
+    notice_id: str
+    published: datetime
+
+    def __post_init__(self) -> None:
+        if not is_kisa_notice_id(self.notice_id):
+            raise ValueError("invalid KISA notice id")
+        if not isinstance(self.published, datetime) or self.published.utcoffset() is None:
+            raise ValueError("published must be a timezone-aware datetime")
+
+    @property
+    def url(self) -> str:
+        return kisa_notice_url(self.notice_id)
+
 
 @dataclass(frozen=True, slots=True)
 class AiSummary:
@@ -663,6 +699,7 @@ class Alert:
     - ``ai_summary``: LLM 요약(참고용). 긴급·높음 알림에만 붙고, 없거나 실패하면 None.
     - ``published``: NVD 공개일(UTC 날짜), ``kev_date_added``: KEV 등록일. 알림 맨 아래 줄에 쓰고, 없으면 None(그 칸을 뺀다).
       시각이 있는 값을 주면 UTC 날짜로 바꾼다.
+    - ``kisa``: 이 CVE가 나온 가장 최근 KISA 보안공지(맨 아래 줄의 링크). 없으면 None. 알림 여부·등급과 무관하다.
     """
 
     match: MatchResult
@@ -674,6 +711,7 @@ class Alert:
     ai_summary: AiSummary | None = None
     published: date | None = None
     kev_date_added: date | None = None
+    kisa: KisaLink | None = None
 
     def __post_init__(self) -> None:
         self.published = _utc_date(self.published, "published")

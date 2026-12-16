@@ -2,13 +2,14 @@
 // 보안 규칙
 // - JSON에서 온 글자(title, evidence, cve_id, purpose 등)는 textContent나 Text 노드로만 넣는다.
 //   HTML 문자열을 해석하는 API는 쓰지 않는다.
-// - 링크는 ^CVE-\d{4}-\d{4,}$ 를 통과한 CVE ID로 만든 NVD 상세 주소만 만든다.
+// - 링크는 두 가지만 만든다: ^CVE-\d{4}-\d{4,}$ 를 통과한 CVE ID로 만든 NVD 상세 주소,
+//   ^[0-9a-f]{24}$ 를 통과한 공지 id로 만든 KISA 보안공지(KNVD) 상세 주소. 둘 다 새 탭, rel="noopener noreferrer".
 // - 스타일은 style.css의 클래스와 CSSOM(el.style.*)으로만 준다. style 속성 문자열은 쓰지 않는다.
 // - 그래프는 SVG를 createElementNS로 직접 만든다.
 "use strict";
 
 (function () {
-  // SVG 이름공간 식별자(요청하지 않는 고정 문자열). 코드에 둔 외부 주소 문자열은 이것과 NVD 링크뿐
+  // SVG 이름공간 식별자(요청하지 않는 고정 문자열). 코드에 둔 외부 주소 문자열은 이것과 NVD·KISA 보안공지 링크뿐
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const PRIORITIES = ["urgent", "high", "medium", "unscored", "low"];
@@ -31,6 +32,10 @@
   };
   const CVE_RE = /^CVE-\d{4}-\d{4,}$/;
   const NVD_DETAIL = "https://nvd.nist.gov/vuln/detail/";
+  // KISA 보안공지(KNVD) 상세 주소. 공지 id는 형식을 확인한 것만 붙인다(models.kisa_notice_url과 같은 규칙).
+  const KISA_ID_RE = /^[0-9a-f]{24}$/;
+  const KISA_NOTICE = "https://knvd.krcert.or.kr/info/vuln/notice/detail?id=";
+  const KISA_TITLE_MAX = 200;
   const NONE = "기록 없음";
   // AI 요약 표시 상한(llm.py SUMMARY_MAX_CHARS·ACTION_MAX_CHARS·MODEL_NAME_MAX와 같음). 넘으면 잘라서 보인다.
   const AI_MAX = { summary: 200, action: 100, model: 60 };
@@ -59,7 +64,7 @@
     runs: null,
     stage2: null,
     period: 7,
-    filters: { priority: "", asset: "", status: "", hideReview: false, search: "", sort: "priority" },
+    filters: { priority: "", asset: "", status: "", hideReview: false, kisa: false, search: "", sort: "priority" },
     excludedReason: "",
     expanded: new Set(),
   };
@@ -130,6 +135,7 @@
     clock: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M12 7v5l3.2 2"],
     feed: ["M4.5 4.5a15 15 0 0 1 15 15", "M4.5 11a8.5 8.5 0 0 1 8.5 8.5", "M5.5 19.5h.01"],
     list: ["M9 6.5h11", "M9 12h11", "M9 17.5h11", "M4.5 6.5h.01", "M4.5 12h.01", "M4.5 17.5h.01"],
+    notice: ["M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z", "M14 3.5v4h4", "M9.5 12.5h5", "M9.5 16h5"],
   };
 
   // 장식용 아이콘. 글자 옆에만 쓰므로 aria-hidden으로 읽지 않게 한다.
@@ -1153,6 +1159,90 @@
     return badge("실패", "b-fail", run.error ? str(run.error) : "");
   }
 
+  // ------------------------------------------------------------------ KISA 보안공지(표시 전용)
+
+  // dashboard.json kisa. 없으면(kisa.enabled: false이거나 이전 형식) null: 카드·필터를 숨긴다.
+  function kisaBoard() {
+    const value = state.board && state.board.kisa;
+    return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  }
+
+  // 피드에서 온 제목은 믿지 않는다: 문자열만, 제어·서식 문자는 공백으로, 상한을 넘으면 자른다. 화면에는 textContent로만 넣는다.
+  function kisaTitle(value) {
+    return aiText(value, KISA_TITLE_MAX) || "(제목 없음)";
+  }
+
+  // 공지 제목 링크. id가 형식에 맞지 않으면 링크 없이 글자만 보인다.
+  function kisaLink(notice) {
+    const id = str(notice.id);
+    const title = kisaTitle(notice.title);
+    if (!KISA_ID_RE.test(id)) return el("span", { cls: "kisa-title", text: title });
+    const link = el("a", { cls: "kisa-link", text: title });
+    link.href = KISA_NOTICE + id; // 형식을 확인한 공지 id만 붙인다
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
+  // 항목에 붙은 공지(dashboard.json items[].kisa: 최근 3건과 전체 수). 없거나 형식이 맞지 않으면 null.
+  function kisaOf(item) {
+    const value = item && item.kisa;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const notices = objects(value.notices);
+    if (!notices.length) return null;
+    return { notices, total: isNum(value.total) && value.total > notices.length ? value.total : notices.length };
+  }
+
+  function kisaTag(notice) {
+    if (notice.kind === "no_cve") return badge("CVE 없음 · 직접 확인", "b-warn", "CVE ID가 없는 공지. 자산과 관련 있는지 공지를 열어 확인");
+    const records = isNum(notice.matched_records) ? notice.matched_records : 0;
+    if (records > 0) {
+      const assets = isNum(notice.matched_assets) ? notice.matched_assets : 0;
+      return badge(`자산 관련 ${fmt(records)}건`, "b-kev", `이 공지의 CVE가 있는 기록 ${fmt(records)}건(자산 ${fmt(assets)}개)`);
+    }
+    return badge("관련 없음", "b-muted", "이 공지의 CVE가 기록에 없음");
+  }
+
+  function renderKisa() {
+    const info = kisaBoard();
+    $("kisa-row").hidden = !info;
+    if (!info) return;
+    const since = kstDay(info.since);
+    const sub = [el("span", { text: since ? `공식 RSS 수집 · ${since}부터 누적` : "공식 RSS 수집 · 아직 수집한 공지 없음" })];
+    if (info.status === "failed") {
+      sub.push(badge("수집 실패 · 이전 기록 표시", "b-warn",
+        info.last_ok_at ? `마지막 성공 ${kst(info.last_ok_at)} KST` : "성공한 수집 없음"));
+    }
+    $("kisa-sub").replaceChildren(...sub);
+    const notices = objects(info.notices);
+    const total = isNum(info.total) ? info.total : notices.length;
+    $("kisa-count").textContent = notices.length ? `누적 ${fmt(total)}건 중 최근 ${fmt(notices.length)}건` : "";
+    if (!notices.length) {
+      $("kisa-body").replaceChildren(empty("수집한 공지가 없다."));
+      return;
+    }
+    $("kisa-body").replaceChildren(el("ol", { cls: "kisa-list" }, ...notices.map((notice) => el("li", { cls: "kisa-item" },
+      el("span", { cls: "kisa-date", text: kstDay(notice.published) || "–" }),
+      kisaLink(notice),
+      kisaTag(notice)))));
+  }
+
+  // 취약점 상세의 "KISA 보안공지" 줄: 게시일(KST)과 제목 링크. CVE가 20개를 넘는 공지는 정기 공지로 표시한다.
+  function kisaDetailNodes(item) {
+    const info = kisaOf(item);
+    if (!info) return [];
+    const rest = info.total - info.notices.length;
+    return [
+      el("p", { cls: "detail-label", text: "KISA 보안공지" }),
+      el("ul", { cls: "kisa-lines" },
+        ...info.notices.map((notice) => el("li", {},
+          el("span", { cls: "kisa-date", text: kstDay(notice.published) || "–" }),
+          kisaLink(notice),
+          notice.bulk === true ? el("span", { cls: "kisa-bulk", text: `정기 공지(CVE ${isNum(notice.cve_count) ? fmt(notice.cve_count) : "–"}개)` }) : null)),
+        rest > 0 ? el("li", { cls: "muted", text: `외 ${fmt(rest)}건` }) : null),
+    ];
+  }
+
   function renderRulesRuns() {
     const box = $("rulesruns-body");
     const parts = [];
@@ -1201,8 +1291,10 @@
     bind("f-status", "status", (node) => node.value);
     bind("f-sort", "sort", (node) => node.value);
     bind("f-hide-review", "hideReview", (node) => node.checked);
+    bind("f-kisa", "kisa", (node) => node.checked);
+    $("f-kisa-wrap").hidden = !kisaBoard(); // KISA 보안공지를 쓰지 않으면 필터도 숨긴다
     $("f-reset").addEventListener("click", () => {
-      Object.assign(f, { priority: "", asset: "", status: "", hideReview: false, search: "", sort: "priority" });
+      Object.assign(f, { priority: "", asset: "", status: "", hideReview: false, kisa: false, search: "", sort: "priority" });
       syncFilterControls();
       renderVulns();
     });
@@ -1215,6 +1307,7 @@
     $("f-status").value = f.status;
     $("f-sort").value = f.sort;
     $("f-hide-review").checked = f.hideReview;
+    $("f-kisa").checked = f.kisa;
     for (const id of ["q-side", "q-top"]) {
       if ($(id).value !== f.search) $(id).value = f.search;
     }
@@ -1258,6 +1351,7 @@
       (!f.asset || str(assetOf(item).id) === f.asset) &&
       (!f.status || (f.status === "confirmed" ? isConfirmed(item) : !isConfirmed(item))) &&
       (!f.hideReview || isConfirmed(item)) &&
+      (!f.kisa || kisaOf(item) !== null) &&
       (!query || str(item.cve_id).toLowerCase().includes(query) || str(item.title).toLowerCase().includes(query)));
   }
 
@@ -1332,6 +1426,7 @@
           comparedNode(item, asset)),
         el("p", { cls: "detail-label", text: "제목" }),
         el("p", { cls: "detail-title", text: str(item.title) || "–" }),
+        ...kisaDetailNodes(item),
         aiSummaryNode(item)),
       el("div", { cls: "detail-side" },
         kv("처음 발견", kst(item.first_seen)),
@@ -1365,6 +1460,7 @@
       if (item.ransomware === true) kevCell.append(badge("랜섬웨어", "b-ransom"));
       if (item.in_kev !== true && item.ransomware !== true) kevCell.append(el("span", { cls: "muted", text: item.in_kev === false ? "미포함" : "–" }));
       const cveCell = el("td", { cls: "nowrap cve", label: "CVE" }, cveNode(item.cve_id));
+      if (kisaOf(item)) cveCell.append(badge("KISA", "b-kisa", "KISA 보안공지에 나온 CVE"));
       if (item.current === false) cveCell.append(badge("이전 기록", "b-old", "이번 실행 매칭에는 없고 기록에만 남은 항목"));
       const toggle = button({ cls: "btn-ghost small", text: open ? "닫기" : "상세" }, () => {
         if (state.expanded.has(key)) state.expanded.delete(key);
@@ -1400,7 +1496,7 @@
   }
 
   function openVulns(filters) {
-    Object.assign(state.filters, { priority: "", asset: "", status: "", hideReview: false }, filters);
+    Object.assign(state.filters, { priority: "", asset: "", status: "", hideReview: false, kisa: false }, filters);
     syncFilterControls();
     renderVulns();
     location.hash = "#vulns";
@@ -1927,6 +2023,7 @@
     renderHeat();
     renderFeeds();
     renderRulesRuns();
+    renderKisa();
     renderVulns();
     renderAssets();
     renderRulesView();

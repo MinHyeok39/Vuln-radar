@@ -160,6 +160,21 @@
           <div id="rulesruns-body"></div>
         </article>
       </div>
+
+      <!-- KISA 보안공지(표시 전용). dashboard.json에 kisa가 있을 때만 보인다(app.js renderKisa) -->
+      <div class="row row-e" id="kisa-row" hidden>
+        <article class="card">
+          <header class="card-head">
+            <div class="card-title">
+              <h2 data-icon="notice">KISA 보안공지</h2>
+              <p class="card-sub" id="kisa-sub"></p>
+            </div>
+            <p class="card-sub" id="kisa-count"></p>
+          </header>
+          <div id="kisa-body"></div>
+          <p class="card-foot">표시 전용. 알림과 우선순위에는 반영하지 않음</p>
+        </article>
+      </div>
     </section>
 
     <section class="view" id="view-vulns" aria-label="취약점" hidden>
@@ -177,6 +192,7 @@
           <select id="f-sort" class="input"></select>
         </label>
         <label class="check"><input type="checkbox" id="f-hide-review"> 확인 필요 숨기기</label>
+        <label class="check" id="f-kisa-wrap" hidden><input type="checkbox" id="f-kisa"> KISA 공지에 나온 것만</label>
         <button type="button" class="btn-ghost" id="f-reset">필터 초기화</button>
         <p class="count" id="f-count" aria-live="polite"></p>
       </div>

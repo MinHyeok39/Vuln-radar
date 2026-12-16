@@ -224,9 +224,11 @@ def test_only_nvd_links_and_no_external_resources():
     files["app.js"] = files["app.js"].replace(SVG_NS_LINE, "")
     for name, text in files.items():
         hosts = set(re.findall(r"https?://([^/\"'`\s)]+)", text))
-        assert hosts <= {"nvd.nist.gov"}, (name, hosts)
+        # 링크로만 쓰는 주소 둘: NVD 상세, KISA 보안공지(KNVD) 상세. 화면이 요청하는 외부 주소는 없다(CSP connect-src 'self')
+        assert hosts <= ({"nvd.nist.gov", "knvd.krcert.or.kr"} if name == "app.js" else set()), (name, hosts)
     js = _site_text(".js")["app.js"]
     assert "https://nvd.nist.gov/vuln/detail/" in js
+    assert re.findall(r"https://knvd\.krcert\.or\.kr[^\"\s]*", js) == ["https://knvd.krcert.or.kr/info/vuln/notice/detail?id="]
     assert "@import" not in _site_text(".css")["style.css"]
 
 
@@ -303,7 +305,7 @@ def test_icons_are_local_svg_paths_and_decorative():
 def test_every_card_title_has_an_icon():
     html = _site_text(".html")["index.html"]
     titles = re.findall(r'<header class="card-head">\s*(?:<div class="card-title">\s*)?<h2([^>]*)>([^<]+)</h2>', html)
-    assert len(titles) == 11  # 대시보드 8개 + 취약점(제외된 매칭)·자산·알림 규칙 화면 1개씩
+    assert len(titles) == 12  # 대시보드 9개(KISA 보안공지 포함) + 취약점(제외된 매칭)·자산·알림 규칙 화면 1개씩
     assert all('data-icon="' in attrs for attrs, _ in titles), titles
     js = _site_text(".js")["app.js"]
     assert 'el("h2", {}, icon("llm", "ico-head"), "LLM 보안 테스트")' in js

@@ -41,6 +41,10 @@
   이번 실행 레코드 → nvd_cache.json → CVE ID 조회 순으로 구한다. 키 없음·LLM_DEFENSE=off·dry-run·PUBLISH_MODE=off면
   하지 않고, 여기서 난 오류는 실행을 실패시키지 않는다. 모델 출력이 검증에 3회 걸린 CVE는 그만둔다(HTTP 오류·타임아웃은
   세지 않는다). 대기·그만둔 CVE는 dashboard.json ai_backfill에 남긴다.
+- KISA 보안공지(표시 전용): config.yaml kisa.enabled(기본 true)면 필수 수집 뒤에 KNVD 공식 RSS를 한 번 읽어
+  kisa_notices.json(기록 파일과 같은 폴더)에 쌓는다(collectors/kisa.py, kisa_notices.py). 기록의 CVE가 공지에 나오면
+  dashboard.json kisa·items[].kisa와 알림 맨 아래 줄의 링크로만 보인다. 매칭·우선순위·알림 판단·state.json·LLM 입력에는
+  쓰지 않는다. 수집이 실패해도 한 줄만 남기고 이전 기록으로 계속한다. dry-run은 파일을 쓰지 않는다.
 """
 
 from __future__ import annotations
@@ -74,7 +78,7 @@ from .dashboard import (
     write_dashboard,
 )
 from .backfill import WORKFLOW_PATH, crons_in_workflow
-from .collectors import epss, kev, nvd
+from .collectors import epss, kev, kisa, nvd
 from .discovery import Probe, compared_version, discover_assets, last_discovery, log_line
 from .llm import (
     LLM_CACHE_FILE,
@@ -89,7 +93,12 @@ from .llm import (
     load_llm_cache,
     save_llm_cache,
 )
-from .collectors._common import CollectorError
+from .collectors._common import CollectorError, HttpSession
+from .kisa_notices import KISA_FILE, KisaSettings, KisaStoreError, NoticeIndex, mark_failed, newest_notice, notices_by_cve
+from .kisa_notices import load_index as load_kisa_index
+from .kisa_notices import load_settings as load_kisa_settings
+from .kisa_notices import merge as merge_kisa
+from .kisa_notices import save_index as save_kisa_index
 from .matcher import MATCH_RULES_VERSION, load_assets, match, match_all
 from .models import (
     BASIS_NAME_ONLY,
@@ -109,6 +118,7 @@ from .models import (
     Alert,
     BaselineNotice,
     Exclusion,
+    KisaLink,
     MatchResult,
     PriorityResult,
     RulesChangeNotice,
@@ -504,6 +514,38 @@ def _backfill_summaries(
     return SummaryBackfill(summarizer, tuple(waiting), tuple(gave_up))
 
 
+def _kisa_notices(settings: KisaSettings, path: Path, *, now: datetime, dry_run: bool,
+                  session: HttpSession | None, out: Output) -> NoticeIndex | None:
+    """KISA 보안공지 수집(표시 전용). 꺼져 있으면(kisa.enabled: false) 요청하지 않고 None.
+
+    - 공식 RSS를 한 번 읽어 누적 기록(kisa_notices.json)에 합친다. dry-run은 파일을 쓰지 않는다.
+    - 수집·파싱이 실패하면 한 줄만 남기고 이전 기록을 그대로 쓴다(상태만 failed). 실행 결과에는 영향이 없다.
+    - 돌려준 기록은 대시보드 카드와 링크에만 쓴다. 매칭·우선순위·알림 판단·기록(state.json)·LLM 입력에 넘기지 않는다.
+    """
+    if not settings.enabled:
+        return None
+    try:
+        index = load_kisa_index(path)
+    except KisaStoreError:
+        out("[KISA] 기록 파일(kisa_notices.json)을 읽을 수 없어 빈 기록에서 다시 시작")
+        index = NoticeIndex()
+    try:
+        feed = kisa.collect(session=session)
+        index, added = merge_kisa(index, feed.notices, now=now, retention_days=settings.retention_days)
+        skipped = f", 건너뜀 {feed.skipped}건" if feed.skipped else ""
+        out(f"[KISA] 보안공지 {len(feed.notices)}건 읽음(새 공지 {added}건{skipped}), 누적 {len(index.notices)}건")
+    except Exception as exc:  # 부가 기능이라 어떤 오류도 실행을 실패시키지 않는다
+        reason = str(exc) if isinstance(exc, CollectorError) else type(exc).__name__
+        index = mark_failed(index, now)
+        out(f"[KISA] 수집 실패({reason}). 이전 기록 {len(index.notices)}건으로 계속")
+    if not dry_run:
+        try:
+            save_kisa_index(index, path)
+        except OSError as exc:
+            out(f"[KISA] 기록 저장(kisa_notices.json) 실패: {type(exc).__name__}")
+    return index
+
+
 def nvd_window_start(state: AlertState | None, now: datetime, default_hours: int) -> tuple[datetime, str]:
     """NVD 수정분 조회 시작 시각과 그 근거.
 
@@ -537,6 +579,7 @@ def run(
     scheduled_for: str | None = None,
     llm_client_factory: Callable[[LlmSettings], LlmClient] | None = None,
     discovery_probes: Mapping[str, Probe] | None = None,
+    kisa_session: HttpSession | None = None,
 ) -> int:
     """한 번 실행한다. dry-run이 아니면 결과와 관계없이 runs.json에 실행 기록 한 줄을 남긴다.
 
@@ -561,7 +604,7 @@ def run(
         code = _execute(record, state_path=state_path, dry_run=dry_run, hours=hours, root=root, now=now,
                         environ=os.environ if environ is None else environ, out=out, preview_limit=preview_limit,
                         llm_client_factory=llm_client_factory or _gemini_client,
-                        discovery_probes=discovery_probes)
+                        discovery_probes=discovery_probes, kisa_session=kisa_session)
     except Exception as exc:
         if record.error is None:
             record.fail("알림 설정 오류" if isinstance(exc, NotifierError) else "예상하지 못한 오류")
@@ -614,6 +657,7 @@ def _execute(
     preview_limit: int,
     llm_client_factory: Callable[[LlmSettings], LlmClient],
     discovery_probes: Mapping[str, Probe] | None = None,
+    kisa_session: HttpSession | None = None,
 ) -> int:
 
     try:
@@ -629,6 +673,7 @@ def _execute(
     policy = load_policy(root / "config.yaml")
     cache_days = load_cache_days(root / "config.yaml")
     load_missed_grace_hours(root / "config.yaml")  # 잘못된 값이면 여기서 실패시킨다(실행 기록은 기본값으로 남김)
+    kisa_settings = load_kisa_settings(root / "config.yaml")
     cache_path = Path(state_path).parent / NVD_CACHE_FILE
     try:
         state = load_state(state_path)
@@ -672,6 +717,15 @@ def _execute(
     key_state = "API 키 사용" if environ.get("NVD_API_KEY") else "API 키 없음"
     out(f"[수집] KEV 카탈로그 {len(kev_records)}건, NVD 수정분 {len(nvd_records)}건 "
         f"({nvd_start:%Y-%m-%d %H:%M}Z~{now.astimezone(UTC):%Y-%m-%d %H:%M}Z, {nvd_basis}; {key_state})")
+
+    # KISA 보안공지(표시 전용). 필수 수집이 끝난 뒤 한 번 읽는다. 실패해도 계속하고, 아래 매칭·알림 판단에는 쓰지 않는다.
+    kisa_index: NoticeIndex | None = None
+    try:
+        kisa_index = _kisa_notices(kisa_settings, Path(state_path).parent / KISA_FILE, now=now, dry_run=dry_run,
+                                   session=kisa_session, out=out)
+    except Exception as exc:
+        out(f"[KISA] 오류로 건너뜀: {type(exc).__name__}")
+    kisa_by_cve = notices_by_cve(kisa_index)
 
     # KEV 이름으로 맞는 CVE가 이번 NVD 수정분에 있으면 그 레코드도 재조회 결과로 저장한다.
     # 저장하지 않으면 다음 실행부터(수정분에서 빠지고 이미 기록된 조합이라 재조회도 안 해서) NVD 레코드 없이 매칭된다.
@@ -822,12 +876,14 @@ def _execute(
 
     def to_alert(m: MatchResult, p: PriorityResult, previous) -> Alert:
         published, kev_added = _alert_dates(records_by_cve.get(m.cve_id, []))
+        notice = newest_notice(kisa_by_cve, m.cve_id)  # 맨 아래 줄의 링크에만 쓴다(알림 여부·등급과 무관)
         return Alert(
             match=m, priority=p, asset=assets_by_id[m.asset_id],
             summary=_summary(records_by_cve.get(m.cve_id, [])),
             previous_priority=previous.priority if previous else None,
             previous_status=previous.status if previous else None,
             published=published, kev_date_added=kev_added,
+            kisa=KisaLink(notice.id, notice.published) if notice is not None else None,
         )
 
     llm_cache_path = Path(state_path).parent / LLM_CACHE_FILE
@@ -979,6 +1035,7 @@ def _execute(
                 version_changes=resolved_now,
                 ai_summaries=_dashboard_summaries(summarizer, llm_cache_path, now),
                 ai_backfill={"waiting": filled.waiting, "gave_up": filled.gave_up},
+                kisa=kisa_index,
             ), dashboard_path)
         except OSError as exc:
             out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")

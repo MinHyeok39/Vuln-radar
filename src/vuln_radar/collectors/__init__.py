@@ -36,4 +36,10 @@
    로그·repr에 넣지 않는다.
 
 6. 출력은 ``logging.getLogger(__name__)``로만 한다. print는 쓰지 않는다.
+
+표시 전용 수집기(kisa.py)
+-------------------------
+KISA 보안공지 RSS는 VulnRecord를 만들지 않고(SOURCE도 models의 SOURCE_*에 없다) 매칭·알림 판단에 쓰이지 않는다.
+``parse(payload) -> ParsedFeed``, ``collect(*, session=None, sleep=time.sleep) -> ParsedFeed``이고, XML을 크기
+상한까지만 읽어야 해서 ``get_json`` 대신 자체 요청 함수를 쓴다. 위 약속 6은 같다(비밀값은 쓰지 않는다).
 """

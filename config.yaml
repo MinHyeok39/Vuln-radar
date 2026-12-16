@@ -29,3 +29,9 @@ nvd_requery:
 # "대기", 이 시간이 지나도 오지 않았으면 "누락"으로 센다. GitHub Actions 예약 실행은 몇 시간씩 늦기도 한다.
 schedule:
   missed_grace_hours: 6
+
+# KISA 보안공지(KNVD 공식 RSS) 표시. 기록된 CVE가 공지에 나오면 대시보드와 알림 맨 아래 줄에 링크만 붙인다.
+# 매칭·우선순위·알림 여부는 바꾸지 않는다. 공지 목록은 bot-state 브랜치의 kisa_notices.json에 첫 실행부터 쌓인다.
+kisa:
+  enabled: true        # false면 요청하지 않고 대시보드 카드와 링크도 만들지 않는다
+  retention_days: 180  # 게시일이 이 일수보다 오래된 공지는 기록에서 지운다(1~3650)

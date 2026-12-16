@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 손으로 쓴 가상 공지 4건. KISA 피드의 모양(RSS 2.0, 본문은 이스케이프한 HTML)만 따랐고 실제 공지 글은 없다. -->
+<rss version="2.0">
+  <channel>
+    <title>가상 취약점 포털</title>
+    <link>https://knvd.krcert.or.kr</link>
+    <description>테스트용 피드</description>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>
+    <item>
+      <title>가상 방화벽 제품 보안 업데이트 권고</title>
+      <link>https://knvd.krcert.or.kr/info/vuln/notice/detail?id=aaaaaaaaaaaaaaaaaaaa0001&amp;utm_source=rss#top</link>
+      <description>□ 개요&lt;br&gt; o 본문표식 가상 방화벽 제품의 취약점 안내&lt;br&gt;□ 설명&lt;br&gt; o 경계 밖 쓰기(CVE-2026-0003), 같은 번호 반복 cve-2026-0003, 인증 우회(CVE-2026-55555)</description>
+      <category>보안공지</category>
+      <pubDate>Thu, 10 Dec 2026 05:00:00 GMT</pubDate>
+      <author>test@example.invalid</author>
+    </item>
+    <item>
+      <title>가상 브라우저 제품 보안 업데이트 권고</title>
+      <link>https://knvd.krcert.or.kr/info/vuln/notice/detail?id=aaaaaaaaaaaaaaaaaaaa0002</link>
+      <description>□ 개요&lt;br&gt; o 본문표식 가상 브라우저의 해제 후 사용 취약점(CVE-2026-0001)</description>
+      <category>보안공지</category>
+      <pubDate>Wed, 09 Dec 2026 15:00:00 GMT</pubDate>
+      <author>test@example.invalid</author>
+    </item>
+    <item>
+      <title>가상 운영체제 12월 정기 보안 업데이트 권고</title>
+      <link>https://knvd.krcert.or.kr/info/vuln/notice/detail?id=aaaaaaaaaaaaaaaaaaaa0003</link>
+      <description>□ 개요&lt;br&gt; o 본문표식 여러 제품의 정기 업데이트&lt;br&gt; o CVE-2026-0004 CVE-2026-0001 CVE-2026-70001 CVE-2026-70002 CVE-2026-70003 CVE-2026-70004 CVE-2026-70005 CVE-2026-70006 CVE-2026-70007 CVE-2026-70008 CVE-2026-70009 CVE-2026-70010 CVE-2026-70011 CVE-2026-70012 CVE-2026-70013 CVE-2026-70014 CVE-2026-70015 CVE-2026-70016 CVE-2026-70017 CVE-2026-70018 CVE-2026-70019 CVE-2026-70020 CVE-2026-70021 CVE-2026-70022 CVE-2026-70023</description>
+      <category>보안공지</category>
+      <pubDate>Tue, 08 Dec 2026 06:00:00 GMT</pubDate>
+      <author>test@example.invalid</author>
+    </item>
+    <item>
+      <title>가상 그룹웨어 제품 보안 주의 권고</title>
+      <link>https://knvd.krcert.or.kr/info/vuln/notice/detail?id=aaaaaaaaaaaaaaaaaaaa0004</link>
+      <description>□ 개요&lt;br&gt; o 본문표식 가상 그룹웨어 최신 버전 업데이트 권고(취약점 번호 없음)</description>
+      <category>보안공지</category>
+      <pubDate>Mon, 07 Dec 2026 01:30:00 +0900</pubDate>
+      <author>test@example.invalid</author>
+    </item>
+  </channel>
+</rss>
