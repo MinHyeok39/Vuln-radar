@@ -1,0 +1,222 @@
+# vuln-radar 두 번째 테스트용 가상 회사 자산 목록. 실제 회사가 아니다.
+# docs/commercial-path.md "실제 전환 기록(2026-12-16)"에 쓴 가상 자산 목록의 사본(예시)이다. 실행 때 읽지 않는다. 실제로 읽는 목록은 저장소 최상위 assets.yaml이다.
+# 모든 자산은 선언값(가상)이다. 실물 서버가 없어 discover(배너 자동 확인)는 쓰지 않는다.
+# vendor/product는 CISA KEV 카탈로그의 vendorProject/product 표기와 똑같이 쓴다.
+# aliases는 KEV(kev), NVD CNA affected(cna), NVD CPE(cpe)에서 실제로 확인한 다른 vendor/product 표기 목록이다.
+# eol: true는 벤더 지원이 끝난 버전이다(생략하면 false). 알림에 "지원 종료 버전"을 붙인다.
+# version은 화면·알림에 보이는 표기다. 그 표기로 버전을 비교할 수 없는 자산만 비교용 값을 따로 둔다(출처는 KB 번호로):
+#   match_version  버전 범위 비교용 빌드 번호(packaging으로 읽히는 값). 없으면 version으로 비교한다.
+#   cpe_version    NVD CPE version 칸 기준값, cpe_update  update 칸 기준값(CPE가 정확한 값을 적었을 때 칸별로 비교)
+#   edition        에디션(기록·화면용, 매칭에는 쓰지 않음)
+#   eol_date       지원 종료일. 이날 이후 공개된 CVE는 "이름만 일치 제외"를 하지 않고 확인 필요로 둔다
+#   version_scheme year만 허용. 연도형(2023.008)과 두 자리(23.008) 주 버전을 섞어 쓰는 제품만 적는다(없으면 맞추지 않음)
+# group은 대시보드 묶음: endpoint(임직원 PC·도구), server(서버), network(네트워크 장비·저장장치).
+assets:
+  - id: vpn-01
+    vendor: Cisco
+    product: Adaptive Security Appliance (ASA)
+    version: "9.18.4.22"
+    group: network
+    purpose: 본사 경계 방화벽 및 임직원 원격 접속 VPN
+    aliases:
+      - source: kev
+        vendor: Cisco
+        product: Adaptive Security Appliance (ASA) and Firepower Threat Defense (FTD)
+        evidence: CVE-2024-20359
+      - source: kev
+        vendor: Cisco
+        product: Adaptive Security Appliance and Firepower Threat Defense
+        evidence: CVE-2023-20269
+      - source: kev
+        vendor: Cisco
+        product: Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense
+        evidence: CVE-2025-20333
+      - source: kev
+        vendor: Cisco
+        product: Secure Firewall Adaptive Security Appliance (ASA) and Secure Firewall Threat Defense (FTD)
+        evidence: CVE-2026-20349
+      - source: kev
+        vendor: Cisco
+        product: Secure Firewall ASA Software and Cisco Secure FTD Software
+        evidence: CVE-2026-76418
+      - source: cpe
+        vendor: cisco
+        product: adaptive_security_appliance_software
+        evidence: CVE-2025-20333
+      - source: cna
+        vendor: Cisco
+        product: Cisco Adaptive Security Appliance (ASA) Software
+        evidence: CVE-2024-20359
+      - source: cna
+        vendor: Cisco
+        product: Cisco Secure Firewall Adaptive Security Appliance (ASA) Software
+        evidence: CVE-2026-20349
+      - source: cna
+        vendor: cisco
+        product: asa
+        evidence: CVE-2024-20353
+  - id: utm-01
+    vendor: Sophos
+    product: Firewall
+    version: "19.0.1"
+    group: network
+    purpose: 지사 경계 방화벽(UTM)
+    aliases:
+      - source: kev
+        vendor: Sophos
+        product: XG Firewall
+        evidence: CVE-2020-15069
+      - source: kev
+        vendor: Sophos
+        product: SFOS
+        evidence: CVE-2020-12271
+      - source: cpe
+        vendor: sophos
+        product: sfos
+        evidence: CVE-2022-1040
+      - source: cpe
+        vendor: sophos
+        product: xg_firewall_firmware
+        evidence: CVE-2020-15069
+      - source: cna
+        vendor: Sophos
+        product: Sophos Firewall
+        evidence: CVE-2022-3236
+  - id: adc-01
+    vendor: F5
+    product: BIG-IP
+    version: "16.1.4"
+    group: network
+    purpose: 외부 공개 서비스 부하 분산 및 접속 인증 게이트웨이
+    aliases:
+      - source: kev
+        vendor: F5
+        product: BIG-IP APM
+        evidence: CVE-2026-94127
+      - source: kev
+        vendor: F5
+        product: BIG-IP Configuration Utility
+        evidence: CVE-2023-46747
+      - source: kev
+        vendor: F5
+        product: BIG-IP Traffic Management Microkernel
+        evidence: CVE-2021-22991
+      - source: kev
+        vendor: F5
+        product: BIG-IP and BIG-IQ Centralized Management
+        evidence: CVE-2021-22986
+      # NVD CPE는 모듈별로 나뉜다. 이 장비에서 쓰는 모듈(LTM, APM)만 적는다
+      - source: cpe
+        vendor: f5
+        product: big-ip_local_traffic_manager
+        evidence: CVE-2023-46747
+      - source: cpe
+        vendor: f5
+        product: big-ip_access_policy_manager
+        evidence: CVE-2025-53521
+  - id: mx-01
+    vendor: Synacor
+    product: Zimbra Collaboration Suite (ZCS)
+    version: "10.0.7"
+    group: server
+    purpose: 사내 이메일 및 일정 공유 서버
+    aliases:
+      - source: kev
+        vendor: Synacor
+        product: Zimbra Collaboration Suite
+        evidence: CVE-2020-7796
+      - source: kev
+        vendor: Synacor
+        product: Zimbra Collaborate Suite (ZCS)
+        evidence: CVE-2022-24682
+      - source: cpe
+        vendor: synacor
+        product: zimbra_collaboration_suite
+        evidence: CVE-2025-48700
+      - source: cpe
+        vendor: zimbra
+        product: collaboration
+        evidence: CVE-2024-27443
+      - source: cna
+        vendor: Zimbra
+        product: Collaboration
+        evidence: CVE-2026-73570
+  - id: vc-01
+    vendor: VMware
+    product: vCenter Server
+    version: "8.0 U2"
+    # 비교용 값: vCenter Server 8.0 Update 2(2023-09-21, Broadcom KB 326316) 빌드. NVD CPE는 vcenter_server:8.0:update2
+    match_version: "8.0.2.00000"
+    cpe_version: "8.0"
+    cpe_update: update2
+    group: server
+    purpose: 사내 서버 가상화 통합 관리
+    aliases:
+      - source: kev
+        vendor: Broadcom
+        product: VMware vCenter Server
+        evidence: CVE-2024-37079
+      - source: kev
+        vendor: Broadcom
+        product: VMware vCenter
+        evidence: CVE-2026-59310
+      - source: kev
+        vendor: VMware
+        product: vCenter Server and Cloud Foundation
+        evidence: CVE-2021-21973
+      - source: cna
+        vendor: VMware
+        product: VMware vCenter Server
+        evidence: CVE-2023-34048
+      - source: cna
+        vendor: VMware
+        product: VMware vCenter
+        evidence: CVE-2026-123890
+      - source: cna
+        vendor: VMware
+        product: vCenter
+        evidence: CVE-2026-59310
+      - source: cna
+        vendor: broadcom
+        product: vmware_vcenter_server
+        evidence: CVE-2024-38812
+  - id: ci-01
+    vendor: JetBrains
+    product: TeamCity
+    version: "2023.05.4"
+    group: server
+    purpose: 개발팀 빌드·배포 자동화(CI/CD) 서버
+    aliases: []
+  - id: arc-01
+    vendor: RARLAB
+    product: WinRAR
+    version: "6.22"
+    group: endpoint
+    purpose: 임직원 PC 압축 파일 관리 도구(설계·영업 부서)
+    aliases:
+      - source: cna
+        vendor: win.rar GmbH
+        product: WinRAR
+        evidence: CVE-2025-8088
+  - id: arc-02
+    vendor: 7-Zip
+    product: 7-Zip
+    version: "23.01"
+    group: endpoint
+    purpose: 임직원 PC 표준 압축 프로그램
+    aliases: []
+  - id: edit-01
+    vendor: Notepad++
+    product: Notepad++
+    version: "8.6.2"
+    group: endpoint
+    purpose: 개발·운영 담당자 PC 텍스트 편집기
+    aliases:
+      - source: cpe
+        vendor: notepad-plus-plus
+        product: notepad++
+        evidence: CVE-2025-15556
+      - source: cna
+        vendor: notepad-plus-plus
+        product: notepad-plus-plus
+        evidence: CVE-2025-15556
