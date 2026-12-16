@@ -13,6 +13,7 @@
 | 알림 채널 | Slack Incoming Webhook | Teams, 메일, 티켓 시스템 | `notifier.py`의 `Notifier`를 상속한 구현 추가, `policy.py` `CHANNELS`와 `config.yaml` `notify.channel` |
 | 기록 저장 | git 브랜치 `bot-state`의 JSON 파일(알림 기록, NVD 재조회 결과, 대시보드 데이터, 실행 기록, LLM 요약 캐시) | 사내 DB. 동시 실행 잠금과 백업 필요 | `state.py`·`nvd_cache.py`·`dashboard.py`의 읽기·쓰기 함수, `scan.yml`의 bot-state 읽기·저장 단계 |
 | 비밀값과 토큰 | 개인 저장소 Secrets(`SLACK_WEBHOOK_URL`, `NVD_API_KEY`, `GEMINI_API_KEY`). `GITHUB_TOKEN`은 작업별 최소 권한 | 조직 Secrets 또는 사내 비밀 저장소, 담당자·교체 주기 지정. self-hosted runner는 Private 저장소에서만 사용 | Settings → Secrets and variables → Actions. 값은 환경변수로만 읽고 로그·예외에 남기지 않는 규칙 유지 |
+| KISA 보안공지 표시 | 켜짐(`kisa.enabled: true`). KNVD 공식 RSS를 실행마다 1회 읽어 대시보드와 알림 맨 아래 줄에 링크만 표시 | 외부 요청을 줄이거나 국내 공지가 필요 없으면 `false`. 요청·카드·링크가 모두 없어지고 매칭·알림은 그대로 | `config.yaml` `kisa.enabled` |
 
 - 확인일 2026-12-15, 요금·약관은 바뀔 수 있음: [GitHub Actions 요금](https://docs.github.com/en/billing/concepts/product-billing/github-actions),
   [GitHub 요금제](https://docs.github.com/en/get-started/learning-about-github/githubs-plans),

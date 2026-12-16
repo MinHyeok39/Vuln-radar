@@ -20,6 +20,7 @@ src/vuln_radar/scorer.py        우선순위: 긴급(KEV) / 높음 / 보통 / �
 src/vuln_radar/policy.py        알림 정책: 등급·매칭 상태별 알림 여부, 알림 채널(config.yaml notify)
 src/vuln_radar/state.py         중복 알림 기록: (CVE, 자산)별 최고 수준, 재알림 규칙, 첫 실행 기준선
 src/vuln_radar/nvd_cache.py     KEV 이름 일치 건 NVD 재조회 결과 저장(CVE별, 30일)
+src/vuln_radar/kisa_notices.py  KISA 보안공지 누적 기록(kisa_notices.json)과 대시보드·알림 링크 연결(표시 전용)
 src/vuln_radar/notifier.py      알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
 src/vuln_radar/pipeline.py      실행 진입점(python -m vuln_radar)
 src/vuln_radar/dashboard.py     웹 대시보드 데이터(dashboard.json, runs.json), 예약 지연 계산
@@ -27,8 +28,9 @@ src/vuln_radar/backfill.py      runs.json 초기값: 앞선 실행을 Actions �
 src/vuln_radar/llm.py           LLM(Gemini) 한국어 요약과 프롬프트 인젝션 방어(2단계)
 site/                           웹 대시보드(정적 HTML·바닐라 JS, GitHub Pages)
 assets.yaml                     가상 회사 자산 목록과 자산별 KEV·CNA·CPE 별칭(근거 CVE 포함)
-config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙, 재조회 결과 보관 기간
-.github/workflows/scan.yml      정기 실행. 알림 기록 state.json과 재조회 결과 nvd_cache.json은 bot-state 브랜치
+config.yaml                     우선순위 기준값, 평가 전 기간, 알림 규칙, 재조회 결과 보관 기간, KISA 보안공지 표시
+.github/workflows/scan.yml      정기 실행. 알림 기록 state.json과 재조회 결과 nvd_cache.json, KISA 공지 기록
+                                kisa_notices.json은 bot-state 브랜치
 promptfoo/                      LLM 요약 공격·방어 비교(promptfoo provider, 케이스, 판정, 결과 요약)
 .github/workflows/redteam.yml   promptfoo 공격 비교 수동 실행(방어 off → on)
 docs/llm-security/              위협 모델(threat-model.md)과 공격 비교 결과(results.md, results.json)
@@ -37,6 +39,7 @@ scripts/                        수동 확인용 스크립트(smoke_collect.py)
 ```
 
 수집기 공통 형태는 `src/vuln_radar/collectors/__init__.py` 문서에 적혀 있다.
+KISA 보안공지(`collectors/kisa.py`)는 표시 전용 자료로 따로 다룬다: [KISA 보안공지(표시 전용)](#kisa-보안공지표시-전용).
 
 ## 개발 환경
 
@@ -117,7 +120,8 @@ NVD 레코드로 다시 매칭 → 매칭된 CVE의 EPSS → 우선순위 → �
   제목 `:satellite_antenna: vuln-radar 스캔 · 2026-12-15(화) 09:21 KST`, 본문
   `외부 예약 09:17 슬롯 · 실행 #17 · 알림 3건(긴급 1·높음 2) · 새 매칭 2`(슬롯은 예약·외부 예약일 때만, 실행 번호는
   GITHUB_RUN_NUMBER가 있을 때만), "대시보드 열기" 버튼(config.yaml `notify.dashboard_url`, 없으면 버튼 없음).
-  알림마다 맨 아래에 `NVD 공개 2026-12-10 · KEV 등록 2026-12-12 · 스캔 12/15 09:21 KST · #17` 한 줄(값이 없는 칸은 뺌),
+  알림마다 맨 아래에 `NVD 공개 2026-12-10 · KEV 등록 2026-12-12 · 스캔 12/15 09:21 KST · #17` 한 줄(값이 없는 칸은 뺌.
+  그 CVE가 KISA 보안공지에 나왔으면 KEV 등록 뒤에 `KISA 보안공지 12-14` 링크 칸이 붙음),
   미리보기(휴대폰 알림 배너) 맨 앞에 `[12/15 09:21]`을 붙인다. 시각은 실행 시작 시각(진입점의 now) 하나를 KST(UTC+9 고정)로
   바꿔 쓰고, NVD 공개일은 NVD 표기대로 UTC 날짜다. state·runs·dashboard 기록은 UTC 그대로다.
 - Actions 시간 제한: 정기 실행·외부 예약 35분, 수동 실행 95분. 스캔 단계는 25분·85분, 실물 자산 시작은 5분에 끊어 job보다 먼저 끝나고, 그때까지의 결과는 bot-state에 저장한다.
@@ -194,6 +198,67 @@ PYTHONPATH=src python -m vuln_radar --state /tmp/vr/state.json --dry-run   # [�
 docker compose -f demo/compose.yaml down
 ```
 
+## KISA 보안공지(표시 전용)
+
+- 출처: KISA 보안취약점 정보포털(KNVD) 보안공지의 공식 RSS `https://knvd.krcert.or.kr/rss/security/notice` 한 곳
+  - 실행마다 GET 1회(연결 오류·시간 초과·429·5xx일 때만 1회 재시도), 한 번의 시도 10초 제한, 응답 2 MB 상한
+  - KNVD의 다른 주소와 보호나라 게시판은 호출하지 않음
+- 하는 일
+  - 공지마다 id, 제목, 게시 시각, 본문에 나온 CVE ID만 뽑아 bot-state의 `kisa_notices.json`에 누적(본문은 저장하지 않음)
+  - 기록된 (CVE, 자산)의 CVE가 공지에 나오면 그 기록에 최근 공지 3건과 전체 건수를 연결
+  - 대시보드: "KISA 보안공지" 카드(최근 30건, 게시일은 KST, 공지마다 "자산 관련 N건"·"관련 없음"·"CVE 없음 · 직접 확인" 중 하나),
+    취약점 상세의 "KISA 보안공지" 줄, 취약점 목록의 "KISA" 배지와 "KISA 공지에 나온 것만" 필터
+  - 슬랙: 원래 나가는 알림의 맨 아래 줄에 `KISA 보안공지 MM-DD` 링크(가장 최근 공지, 날짜는 KST). 머리 메시지는 그대로
+  - CVE가 20개를 넘는 공지는 "정기 공지(CVE N개)"로 표시(여러 제품을 묶은 월간 공지)
+- 하지 않는 일
+  - 표시 전용: 매칭, 우선순위, 알림 규칙, 재알림 판단에 쓰지 않음. 공지 때문에 알림이 생기거나 등급이 오르거나 다시 나가지 않음
+  - CVE ID가 없는 공지는 카드 목록에만 보임(자산과 연결하지 않음, 직접 확인 필요)
+  - 과거 공지는 수집하지 않음: RSS는 최근 10건뿐이라 첫 실행부터 쌓이고, 그 전 공지는 없음
+  - 공지 내용은 LLM 요약 입력에 넣지 않음
+- 실패 처리: 수집·파싱이 실패해도 스캔은 계속. 로그 한 줄(`[KISA] 수집 실패(...)`)만 남기고 이전 기록으로 표시,
+  카드에 "수집 실패 · 이전 기록 표시"
+- 외부 입력 검증
+  - `<!DOCTYPE`·`<!ENTITY`가 있으면 파싱하지 않음. 파서는 Python 표준 라이브러리만 사용(의존성 추가 없음)
+  - 공지 id는 항목 링크에서 꺼내 호스트(knvd.krcert.or.kr)·경로·형식(24자리 16진수)을 확인한 것만 사용.
+    링크는 id로 다시 만들고 피드의 링크 문자열은 저장·출력하지 않음
+  - 제목은 제어·방향 전환 문자 제거, 공백 정리, 200자 제한. 화면에는 textContent로만 표시, 슬랙에는 넣지 않음
+  - CVE ID는 `CVE-YYYY-NNNN`(일련번호 4~7자리) 형식만, 대문자로 바꾸고 중복 제거
+  - 날짜를 읽을 수 없거나 링크·id가 규칙에 맞지 않는 항목은 그 항목만 건너뜀
+- 설정(config.yaml `kisa`)
+  - `enabled`(기본 true): false면 요청하지 않고 카드·링크도 만들지 않음
+  - `retention_days`(기본 180): 게시일이 이보다 오래된 공지는 기록에서 삭제
+- 데이터: 화면에 필요한 값은 모두 `dashboard.json`에 있음(`kisa`: 수집 상태·누적 시작 시각·최근 30건, `items[].kisa`: 최근 3건·전체 건수).
+  `kisa_notices.json`은 배포하지 않음. dry-run은 피드를 읽되 파일을 쓰지 않음
+
+### 사전 측정(2026-12-16, 1회)
+
+- 구현 전에 한 번만 한 확인. 다시 측정하지 않았고 아래는 그 시점 값
+- 범위: 최근 180일(2026-06-19 ~ 2026-12-16)의 공지 285건
+  - CVE ID가 있는 공지 272건, 없는 공지 13건(그중 12건은 국내 업체 제품 공지)
+- 그 시점 대시보드 기록 548건 중 46건의 CVE가 공지에 나옴
+  - 긴급 기록과 겹친 18건은 모두 KEV 등록과 같은 건: KISA가 CISA의 악용 취약점 목록을 공지로 다시 올리기 때문
+- 3시간 안에 올라온 공지는 최대 8건(RSS 10건 안)
+- 이 결과로 정한 것: 공지를 새 알림 근거로 쓰지 않고 표시 전용으로 연결
+
+### 한계
+
+- 첫 실행(기준선)은 KEV 전체 카탈로그와 NVD 최근 12시간 수정분만 읽음
+  - KEV에 없는 CVE 중 첫 실행 전에 공개된 것은 NVD가 그 CVE를 다시 수정할 때에만 기록에 들어옴
+  - 그 전까지는 공지에 나온 CVE라도 기록이 없어 연결도 알림도 없음
+- 확인한 예: 기준선 2026-12-11 07:00 UTC인 기록에서, 기준선 전에 공개된 KEV 미포함 CVE 3건
+
+  | CVE | NVD 공개(UTC) | NVD 마지막 수정(UTC) | 기록에 처음 들어온 실행(UTC) | 그 CVE가 나온 KISA 공지 게시일(KST) |
+  |---|---|---|---|---|
+  | CVE-2026-122858 | 2026-12-08 18:19 | 2026-12-15 21:22 | 2026-12-16 00:22 | 2026-12-09 |
+  | CVE-2026-122874 | 2026-12-08 18:19 | 2026-12-15 21:21 | 2026-12-15 21:22 | 2026-12-09 |
+  | CVE-2026-125135 | 2026-11-10 19:21 | 2026-12-14 13:30 | 2026-12-14 15:21 | 2026-11-12 |
+
+  - NVD 값은 공개 API(키 없음)로 2026-12-16에 조회한 `published`·`lastModified`. 세 건 모두 KEV 등록일 없음
+  - 세 건 모두 기록에 처음 들어온 실행이 NVD 마지막 수정 시각 바로 다음 실행(실행 기록 `runs.json`으로 확인)
+  - API는 마지막 수정 시각만 알려 줘서 그 사이의 다른 수정 이력은 확인하지 못함
+  - 공지 게시일은 위 사전 측정 때 확인한 값
+- RSS는 최근 10건만 실음: 실행이 오래 멈추거나 실행 사이에 10건 넘게 올라오면 그 사이 공지는 빠짐
+
 ## 웹 대시보드
 
 `site/`의 정적 페이지가 `data/dashboard.json`과 `data/runs.json`(bot-state), `results/llm-security.json`(저장소에 커밋한
@@ -261,7 +326,7 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
 - 회사 사용 전환 전체 순서: [docs/commercial-path.md](docs/commercial-path.md)
 - 보안: 피드 텍스트는 textContent로만 넣는다(innerHTML 등 HTML 해석 API 금지). CSP 메타 태그(`default-src 'self'`,
   스크립트·스타일·글꼴·데이터 요청은 같은 출처만)로 외부·인라인 스크립트를 막고, 링크는 CVE ID 형식을 확인한
-  nvd.nist.gov 주소만 만든다.
+  nvd.nist.gov 주소와 공지 id 형식(24자리 16진수)을 확인한 knvd.krcert.or.kr 공지 주소만 만든다(새 탭, `rel="noopener noreferrer"`).
 - `site/data/sample/`은 화면 개발용 예시 데이터다(실제 bot-state 기록 기반, XSS 확인용 항목 포함). 배포에는 넣지 않는다.
 - 로컬에서 보기: `site/data/`에 두 JSON을 넣고 `bash scripts/brand_icons.sh site`로 아이콘 4개를 복사한 뒤
   `python -m http.server --bind 127.0.0.1 -d site`로 연다(file://로 열면 fetch가 막힌다). 두 JSON과 아이콘 사본은
