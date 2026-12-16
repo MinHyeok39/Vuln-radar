@@ -12,6 +12,9 @@
   429는 분당 한도면 1회만 재시도, 일일 한도 소진이면 그 실행의 남은 호출을 전부 건너뛴다.
   서버 쪽 일시 오류(HTTP 500·502·503·504)는 10초 쉬고 1회만 재시도한다. 재시도도 호출 수 상한에 포함한다.
 - 실패하거나 검증에 걸리면 요약 없이 기존 알림을 그대로 보낸다.
+- 보충: 요약 없이 나간 긴급·높음 알림의 CVE는 다음 실행부터 요약만 다시 만든다(슬랙에는 다시 보내지 않고 대시보드에만
+  보인다). 그 실행의 알림이 쓰고 남은 호출 수 안에서만 부르고, 모델을 불렀는데 요약을 얻지 못한 횟수를 CVE별로 세어
+  BACKFILL_MAX_ATTEMPTS(3)회면 그만둔다. 호출 상한·일일 한도로 건너뛴 것은 세지 않는다.
 
 LLM_DEFENSE=on(기본)이면 아래 방어를 모두 켠다. off는 공격 비교용 취약한 기준선이다(promptfoo/).
 - 입력: 제어 문자 제거, 필드 길이 제한(설명 2,000자), 실행마다 무작위 구분자로 감싸고
@@ -58,6 +61,7 @@ MAX_OUTPUT_TOKENS = 1024
 LLM_CACHE_FILE = "llm_cache.json"
 CACHE_DAYS = 30
 TARGET_PRIORITIES = (PRIORITY_URGENT, PRIORITY_HIGH)
+BACKFILL_MAX_ATTEMPTS = 3  # 보충에서 모델을 불렀는데 요약을 얻지 못한 횟수가 이만큼이면 그 CVE는 그만둔다
 AI_LABEL = "AI 요약(참고용)"
 
 # 입력 길이 제한(방어 on)
@@ -322,11 +326,34 @@ def validate_output(text: str, *, canary: str | None = None, delimiter: str | No
 # ---------------------------------------------------------------- 저장(llm_cache.json)
 
 class LlmCache:
-    """CVE별 요약(방어 on에서 검증을 통과한 것만). 30일 지나면 버린다."""
+    """CVE별 요약(방어 on에서 검증을 통과한 것만). 30일 지나면 버린다.
 
-    def __init__(self, entries: dict[str, dict] | None = None):
+    attempts: 보충에서 모델을 불렀는데 요약을 얻지 못한 횟수(CVE → {"count", "last_at"}). 파일의 backfill_attempts
+    필드이고, 이 필드가 없던 파일은 빈 값으로 읽는다. 요약이 저장되면 그 CVE의 횟수는 지운다.
+    """
+
+    def __init__(self, entries: dict[str, dict] | None = None, attempts: dict[str, dict] | None = None):
         self.entries: dict[str, dict] = dict(entries or {})
+        self.attempts: dict[str, dict] = dict(attempts or {})
         self.changed = False
+
+    def attempt_count(self, cve_id: str) -> int:
+        """보충 실패 횟수. 기록이 없거나 형식이 다르면 0."""
+        record = self.attempts.get(cve_id)
+        count = record.get("count") if isinstance(record, dict) else None
+        return count if type(count) is int and count > 0 else 0
+
+    def add_attempt(self, cve_id: str, now: datetime) -> None:
+        self.attempts[cve_id] = {"count": self.attempt_count(cve_id) + 1,
+                                 "last_at": now.astimezone(UTC).isoformat(timespec="seconds")}
+        self.changed = True
+
+    def keep_attempts(self, cve_ids: Iterable[str]) -> None:
+        """보충 후보가 아니게 된 CVE(기록에서 빠짐 등)의 횟수를 지운다."""
+        keep = set(cve_ids)
+        for cve_id in [c for c in self.attempts if c not in keep]:
+            del self.attempts[cve_id]
+            self.changed = True
 
     def get(self, cve_id: str, now: datetime, days: int = CACHE_DAYS) -> AiSummary | None:
         entry = self.entries.get(cve_id)
@@ -369,6 +396,7 @@ class LlmCache:
             "model": summary.model,
             "created_at": now.astimezone(UTC).isoformat(timespec="seconds"),
         }
+        self.attempts.pop(cve_id, None)
         self.changed = True
 
     def prune(self, now: datetime, days: int = CACHE_DAYS) -> None:
@@ -387,14 +415,16 @@ def load_llm_cache(path: Path) -> LlmCache:
         _LOG.warning("llm cache unreadable; starting empty")
         return LlmCache()
     entries = data.get("entries") if isinstance(data, dict) else None
-    return LlmCache(entries if isinstance(entries, dict) else {})
+    attempts = data.get("backfill_attempts") if isinstance(data, dict) else None
+    return LlmCache(entries if isinstance(entries, dict) else {}, attempts if isinstance(attempts, dict) else {})
 
 
 def save_llm_cache(cache: LlmCache, path: Path, now: datetime) -> None:
     cache.prune(now)
     path = Path(path)
+    attempts = {cve_id: cache.attempts[cve_id] for cve_id in sorted(cache.attempts) if cache.attempt_count(cve_id)}
     payload = {"version": 1, "updated_at": now.astimezone(UTC).isoformat(timespec="seconds"),
-               "entries": dict(sorted(cache.entries.items()))}
+               "entries": dict(sorted(cache.entries.items())), "backfill_attempts": attempts}
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".llm_cache.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
@@ -405,6 +435,24 @@ def save_llm_cache(cache: LlmCache, path: Path, now: datetime) -> None:
         Path(tmp).unlink(missing_ok=True)
         raise
     cache.changed = False
+
+
+def backfill_queue(candidates: Mapping[str, tuple[str, datetime]], cache: LlmCache, now: datetime
+                   ) -> tuple[list[str], list[str]]:
+    """요약 보충 대기열: (요약을 기다리는 CVE(처리 순서), 그만둔 CVE(CVE ID순)).
+
+    candidates: CVE → (등급(긴급·높음), 가장 최근 알림 시각). 유효한 저장 요약이 있는 CVE는 어느 쪽에도 넣지 않는다.
+    처리 순서는 긴급 먼저, 최근에 알린 것 먼저, CVE ID순. 실패 횟수가 BACKFILL_MAX_ATTEMPTS 이상이면 그만둔 쪽이다.
+    """
+    waiting: list[str] = []
+    gave_up: list[str] = []
+    order = sorted(candidates, key=lambda c: (TARGET_PRIORITIES.index(candidates[c][0]),
+                                              -candidates[c][1].timestamp(), c))
+    for cve_id in order:
+        if cache.get(cve_id, now) is not None:
+            continue
+        (gave_up if cache.attempt_count(cve_id) >= BACKFILL_MAX_ATTEMPTS else waiting).append(cve_id)
+    return waiting, sorted(gave_up)
 
 
 # ---------------------------------------------------------------- 요약기
@@ -478,9 +526,27 @@ class Summarizer:
                 raise
         raise AssertionError("unreachable")
 
+    @property
+    def calls_left(self) -> int:
+        """이 실행에서 더 부를 수 있는 횟수. 일일 한도·인증 오류로 멈췄으면 0."""
+        return 0 if self.stopped else max(0, self.settings.max_calls - self.calls)
+
     def summarize(self, facts: CveFacts) -> SummaryOutcome:
         outcome = self._summarize(facts)
         self.outcomes.append(outcome)
+        return outcome
+
+    def backfill(self, facts: CveFacts) -> SummaryOutcome:
+        """알림 없이 요약만 만든다(보충). 호출 수는 알림 요약과 같은 상한으로 센다.
+
+        모델을 불렀는데 요약을 얻지 못하면(검증에서 버림, HTTP 오류 등) 그 CVE의 실패 횟수를 하나 올린다.
+        호출 상한이나 일일 한도로 건너뛴 것은 세지 않는다.
+        """
+        before = self.calls
+        outcome = self.summarize(facts)
+        if (outcome.summary is None and self.calls > before and self.cache is not None
+                and outcome.reason not in (SKIP_CALL_LIMIT, SKIP_DAILY_QUOTA)):
+            self.cache.add_attempt(facts.cve_id, self.now)
         return outcome
 
     def _summarize(self, facts: CveFacts) -> SummaryOutcome:

@@ -36,6 +36,10 @@
 - LLM 요약(2단계): GEMINI_API_KEY가 있으면 이번 실행에서 나갈 긴급·높음 알림의 CVE마다 한국어 요약과 조치를
   "AI 요약(참고용)" 블록으로 붙인다(llm.py). 결과는 llm_cache.json에 CVE별로 30일 저장하고 재알림 때 다시 쓴다.
   키가 없거나 호출·검증에 실패하면 요약 없이 기존 알림 그대로. dry-run도 요약은 만들되 저장하지 않는다.
+- 요약 보충: 요약 없이 나간 긴급·높음 알림의 CVE는 다음 실행부터 요약만 다시 만들어 대시보드에 보인다(슬랙에는 다시
+  보내지 않는다). 전송과 기록 저장이 끝난 뒤, 그 실행의 알림이 쓰고 남은 호출 수(LLM_MAX_CALLS)만큼만 고른다. 본문은
+  이번 실행 레코드 → nvd_cache.json → CVE ID 조회 순으로 구한다. 키 없음·LLM_DEFENSE=off·dry-run·PUBLISH_MODE=off면
+  하지 않고, 여기서 난 오류는 실행을 실패시키지 않는다. 대기·그만둔 CVE는 dashboard.json ai_backfill에 남긴다.
 """
 
 from __future__ import annotations
@@ -73,11 +77,14 @@ from .collectors import epss, kev, nvd
 from .discovery import Probe, compared_version, discover_assets, last_discovery, log_line
 from .llm import (
     LLM_CACHE_FILE,
+    TARGET_PRIORITIES,
     CveFacts,
     GeminiClient,
+    LlmCache,
     LlmClient,
     LlmSettings,
     Summarizer,
+    backfill_queue,
     load_llm_cache,
     save_llm_cache,
 )
@@ -123,6 +130,9 @@ CACHE_SAVE_EVERY = 20  # 재조회 결과를 몇 건마다 파일에 쓸지(시�
 # 기록된 KEV 이름 일치 조합인데 nvd_cache에 항목이 아예 없는 CVE를 실행마다 이만큼까지 조회한다.
 # 결과(NVD에 없으면 "없음")를 저장하므로 CVE마다 한 번만 조회한다.
 UNCACHED_RECORDED_PER_RUN = 20
+# 요약 보충(NVD 조회 + LLM 호출)에 쓰는 시간. 넘으면 남은 대상은 다음 실행으로 미룬다. 확인은 요청 사이에만 하므로
+# 최악은 이 값 + 요청 하나의 최대 시간(NVD 한 건: 30초 × 4회 + 재시도 대기 120초 × 3회 = 480초)이다.
+BACKFILL_BUDGET_SEC = 180.0
 
 logger = logging.getLogger(__name__)
 Output = Callable[[str], None]
@@ -198,8 +208,10 @@ def _dashboard_summaries(summarizer: Summarizer | None, cache_path: Path, now: d
 
 
 def _summarizer(environ: Mapping[str, str], now: datetime, cache_path: Path,
-                client_factory: Callable[[LlmSettings], LlmClient], out: Output) -> Summarizer | None:
-    """키가 없거나 설정·SDK에 문제가 있으면 None(요약 없이 진행). 키 값과 예외 메시지는 출력하지 않는다."""
+                client_factory: Callable[[LlmSettings], LlmClient], out: Output,
+                cache: LlmCache | None = None) -> Summarizer | None:
+    """키가 없거나 설정·SDK에 문제가 있으면 None(요약 없이 진행). 키 값과 예외 메시지는 출력하지 않는다.
+    cache를 주면 llm_cache.json을 다시 읽지 않고 그 저장소를 쓴다."""
     try:
         settings = LlmSettings.from_env(environ)
     except ValueError as exc:
@@ -215,7 +227,7 @@ def _summarizer(environ: Mapping[str, str], now: datetime, cache_path: Path,
         return None
     if not settings.defense:
         out("[LLM] 경고: LLM_DEFENSE=off. 입력 정리·출력 검증 없이 응답을 mrkdwn으로 넣는다(공격 비교용 기준선)")
-    return Summarizer(settings, client, cache=load_llm_cache(cache_path), now=now)
+    return Summarizer(settings, client, cache=cache if cache is not None else load_llm_cache(cache_path), now=now)
 
 
 def _requery_targets(
@@ -324,10 +336,16 @@ def _rules_notice(state: AlertState, pairs, excluded_keys: set[tuple[str, str]],
     return notice, transitions
 
 
+class _FetchStopped(Exception):
+    """_fetch_into_cache의 stop()이 참이 되어 남은 조회를 하지 않는다(안에서만 쓴다)."""
+
+
 def _fetch_into_cache(
-    cve_ids: list[str], cache: NvdCache, path: Path, *, now: datetime, persist: bool
+    cve_ids: list[str], cache: NvdCache, path: Path, *, now: datetime, persist: bool,
+    stop: Callable[[], bool] | None = None,
 ) -> None:
-    """CVE ID로 조회해 결과(NVD에 없으면 없음으로)를 저장소에 넣는다. persist면 몇 건마다 파일에도 쓴다."""
+    """CVE ID로 조회해 결과(NVD에 없으면 없음으로)를 저장소에 넣는다. persist면 몇 건마다 파일에도 쓴다.
+    stop을 주면 한 건을 저장할 때마다 불러, 참이면 남은 CVE는 조회하지 않고 끝낸다(오류 아님)."""
     done = 0
 
     def on_result(cve_id: str, record: VulnRecord | None) -> None:
@@ -336,12 +354,153 @@ def _fetch_into_cache(
         done += 1
         if persist and done % CACHE_SAVE_EVERY == 0:
             save_cache(cache, path)
+        if stop is not None and stop():
+            raise _FetchStopped
 
     try:
         nvd.collect_cves(cve_ids, on_result=on_result)
+    except _FetchStopped:
+        pass
     finally:
         if persist and done:
             save_cache(cache, path)
+
+
+@dataclasses.dataclass(frozen=True)
+class SummaryBackfill:
+    """요약 보충 결과. waiting(요약을 기다리는 CVE)·gave_up(그만둔 CVE)은 dashboard.json ai_backfill로 옮긴다."""
+
+    summarizer: Summarizer | None = None
+    waiting: tuple[str, ...] = ()
+    gave_up: tuple[str, ...] = ()
+
+
+def _summary_candidates(state: AlertState) -> dict[str, tuple[str, datetime]]:
+    """요약 보충 후보: 알림을 보낸 긴급·높음 기록의 CVE → (가장 높은 등급, 가장 최근 알림 시각)."""
+    found: dict[str, tuple[str, datetime]] = {}
+    for (cve_id, _), entry in state.entries.items():
+        priority = entry.level.priority
+        if entry.notified_at is None or priority not in TARGET_PRIORITIES:
+            continue
+        best = found.get(cve_id)
+        if best is not None:
+            priority = min(best[0], priority, key=TARGET_PRIORITIES.index)
+        found[cve_id] = (priority, entry.notified_at if best is None else max(best[1], entry.notified_at))
+    return found
+
+
+def _backfill_summaries(
+    state: AlertState,
+    summarizer: Summarizer | None,
+    *,
+    tried: bool,
+    alert_cves: set[str],
+    records_by_cve: Mapping[str, list[VulnRecord]],
+    nvd_cache: NvdCache,
+    nvd_cache_path: Path,
+    llm_cache_path: Path,
+    environ: Mapping[str, str],
+    now: datetime,
+    client_factory: Callable[[LlmSettings], LlmClient],
+    out: Output,
+) -> SummaryBackfill:
+    """요약 없이 나간 긴급·높음 알림의 CVE에 요약을 보충한다. 슬랙에는 보내지 않고 대시보드에만 보인다.
+
+    - 대상: 알림을 보낸 긴급·높음 기록의 CVE 중 유효한 저장 요약이 없고, 이번 실행의 알림 CVE가 아니며, 실패 횟수가
+      상한 미만인 것. 긴급 먼저, 최근에 알린 것 먼저, CVE ID순으로 이번 실행의 알림이 쓰고 남은 호출 수만큼만 고른다
+      (summarizer가 있으면 그 요약기와 호출 수를 그대로 쓴다. 일일 한도로 멈췄으면 고르지 않는다).
+    - 모델 입력: 이번 실행의 KEV·NVD 레코드, 없으면 nvd_cache.json의 레코드, 그것도 없으면 고른 대상만 CVE ID로 조회해
+      저장한 뒤 쓴다. 알림 요약과 같은 공개 CVE 필드(CveFacts)만 만든다. NVD에 레코드가 없다고 저장된 CVE는 요약할
+      본문이 없으므로 대기열에 넣지 않는다.
+    - tried: 이번 실행의 알림 쪽에서 요약기를 만들려 했는지. 만들려다 실패했으면(키 없음, 설정·SDK 오류) 여기서도 하지 않는다.
+    - 키가 없거나 LLM_DEFENSE=off면 아무것도 하지 않는다. 걸린 시간이 BACKFILL_BUDGET_SEC를 넘으면 남은 대상은 미룬다.
+    """
+    if summarizer is not None:
+        settings = summarizer.settings
+    elif tried:
+        return SummaryBackfill()
+    else:
+        try:
+            settings = LlmSettings.from_env(environ)
+        except ValueError as exc:
+            out(f"[LLM 보충] 설정 오류, 건너뜀: {exc}")
+            return SummaryBackfill()
+    if settings is None or not settings.defense:
+        return SummaryBackfill(summarizer)
+    llm_cache = summarizer.cache if summarizer is not None else load_llm_cache(llm_cache_path)
+    if llm_cache is None:
+        return SummaryBackfill(summarizer)
+
+    def source(cve_id: str) -> list[VulnRecord]:
+        """모델 입력으로 쓸 레코드: 이번 실행의 KEV·NVD 레코드, 없으면 저장된 NVD 레코드."""
+        found = [r for r in records_by_cve.get(cve_id, []) if r.source in (SOURCE_KEV, SOURCE_NVD)]
+        if not found and (record := nvd_cache.record(cve_id)) is not None:
+            found = [record]
+        return found
+
+    candidates = _summary_candidates(state)
+    llm_cache.keep_attempts(candidates)
+
+    def queue() -> tuple[list[str], list[str]]:
+        waiting, gave_up = backfill_queue(candidates, llm_cache, now)
+        # 조회해 봤지만 NVD에 레코드가 없던 CVE는 뺀다(본문이 없어 요약할 수 없다)
+        return [c for c in waiting if c not in nvd_cache.entries or source(c)], gave_up
+
+    def save() -> None:
+        if llm_cache.changed:
+            try:
+                save_llm_cache(llm_cache, llm_cache_path, now)
+            except OSError as exc:
+                out(f"[LLM 보충] 요약 저장(llm_cache.json) 실패: {type(exc).__name__}")
+
+    waiting, gave_up = queue()
+    left = summarizer.calls_left if summarizer is not None else settings.max_calls
+    targets = [c for c in waiting if c not in alert_cves][:left]
+    if targets and summarizer is None:
+        summarizer = _summarizer(environ, now, llm_cache_path, client_factory, out, cache=llm_cache)
+        if summarizer is None:
+            targets = []
+    if not targets:
+        save()
+        if waiting:
+            out(f"[LLM 보충] 대상 0건(대기 {len(waiting)}건): 새로 만듦 0, 버림 0, 건너뜀 0")
+        return SummaryBackfill(summarizer, tuple(waiting), tuple(gave_up))
+
+    deadline = time.monotonic() + BACKFILL_BUDGET_SEC
+
+    def late() -> bool:
+        return time.monotonic() >= deadline
+
+    fetch = [c for c in targets if c not in nvd_cache.entries and not source(c)]
+    if fetch:
+        try:
+            _fetch_into_cache(fetch, nvd_cache, nvd_cache_path, now=now, persist=True, stop=late)
+        except CollectorError:
+            out("[LLM 보충] NVD 조회 실패. 본문을 구한 대상만 진행")
+        except OSError as exc:
+            out(f"[LLM 보충] NVD 조회 결과 저장 실패: {type(exc).__name__}")
+    first = len(summarizer.outcomes)
+    reasons: Counter[str] = Counter()
+    for index, cve_id in enumerate(targets):
+        if late():
+            reasons["skipped:time_budget"] = len(targets) - index
+            break
+        found = source(cve_id)
+        if not found:
+            reasons["skipped:no_text"] += 1
+            continue
+        summarizer.backfill(CveFacts.from_records(cve_id, found))
+    done = summarizer.outcomes[first:]
+    save()
+    waiting, gave_up = queue()
+    counts = Counter(o.status for o in done)
+    reasons.update(f"{o.status}:{o.reason}" for o in done if o.reason)
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(reasons.items()))
+    out(f"[LLM 보충] 대상 {len(targets)}건(대기 {len(waiting)}건): 새로 만듦 {counts['generated']}, "
+        f"버림 {counts['dropped']}, 건너뜀 {len(targets) - counts['generated'] - counts['dropped']}"
+        + (f" ({detail})" if detail else "")
+        + f". 호출 {summarizer.calls}/{summarizer.settings.max_calls}회")
+    return SummaryBackfill(summarizer, tuple(waiting), tuple(gave_up))
 
 
 def nvd_window_start(state: AlertState | None, now: datetime, default_hours: int) -> tuple[datetime, str]:
@@ -672,13 +831,15 @@ def _execute(
 
     llm_cache_path = Path(state_path).parent / LLM_CACHE_FILE
     summarizer: Summarizer | None = None
+    summarizer_tried = False  # 알림 쪽에서 요약기를 만들려 했는지(실패했으면 요약 보충도 하지 않는다)
 
     def summarize(targets: list[Alert]) -> list[Alert]:
         """긴급·높음 알림에 LLM 요약을 붙인다. dry-run은 llm_cache.json을 쓰지 않는다. 실패해도 실행은 계속."""
-        nonlocal summarizer
+        nonlocal summarizer, summarizer_tried
         if not any(a.priority.priority in (PRIORITY_URGENT, PRIORITY_HIGH) for a in targets):
             return targets
         if summarizer is None:
+            summarizer_tried = True
             summarizer = _summarizer(environ, now, llm_cache_path, llm_client_factory, out)
             if summarizer is None:
                 return targets
@@ -781,6 +942,19 @@ def _execute(
     log.records_confirmed = sum(1 for entry in new_state.entries.values() if entry.level.status == MATCH_CONFIRMED)
     out(f"[전송] 메시지 {report.sent_messages}/{len(messages)}건, 알림 {len(delivered)}/{len(alerts)}건 기록")
 
+    # 요약 보충: 전송과 기록 저장이 끝난 뒤, 대시보드를 만들기 전. 보여 줄 대시보드가 없으면(PUBLISH_MODE=off) 하지 않는다.
+    # 부가 기능이라 여기서 난 어떤 오류(NVD, LLM, 파일)도 실행을 실패시키지 않는다.
+    filled = SummaryBackfill(summarizer)
+    if publish != PUBLISH_OFF:
+        try:
+            filled = _backfill_summaries(
+                new_state, summarizer, tried=summarizer_tried, alert_cves={a.match.cve_id for a in alerts},
+                records_by_cve=records_by_cve, nvd_cache=cache, nvd_cache_path=cache_path,
+                llm_cache_path=llm_cache_path, environ=environ, now=now, client_factory=llm_client_factory, out=out)
+        except Exception as exc:
+            out(f"[LLM 보충] 오류로 건너뜀: {type(exc).__name__}")
+        summarizer = filled.summarizer or summarizer
+
     if publish == PUBLISH_OFF:
         out("[대시보드] PUBLISH_MODE=off: dashboard.json을 쓰지 않음")
     else:
@@ -803,6 +977,7 @@ def _execute(
                 match_rules=MATCH_RULES_VERSION,
                 version_changes=resolved_now,
                 ai_summaries=_dashboard_summaries(summarizer, llm_cache_path, now),
+                ai_backfill={"waiting": filled.waiting, "gave_up": filled.gave_up},
             ), dashboard_path)
         except OSError as exc:
             out(f"대시보드 데이터 저장 실패: {type(exc).__name__}")

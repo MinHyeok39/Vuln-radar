@@ -427,18 +427,24 @@ def test_alerts_get_ai_block_only_for_urgent_and_high(tmp_path, world, slack):
     assert set(stored["entries"]) == {FORTI, WINDOWS, CHROME}
 
 
+def assert_public_fields_only(calls, banners=()):
+    """모델에 보낸 내용(시스템 지시 + 사용자 메시지)에 자산·매칭·배너 정보가 없다. 알림 요약과 요약 보충이 같이 쓴다."""
+    sent = json.dumps(calls, ensure_ascii=False)
+    for asset in load_assets(pipeline.ROOT / "assets.yaml"):  # 자산 id·버전·용도가 들어가지 않는다
+        for token in (asset.id, asset.version, asset.purpose):
+            assert not token or str(token) not in sent, token
+    for token in ("cpe:2.3", "확인 필요", "확정", "지원 종료", "긴급", "높음", "EPSS", "CVSS", "자동 확인", *banners):
+        assert token not in sent, token
+
+
 def test_model_input_has_no_asset_or_matching_details(tmp_path, world, slack):
     kev, nvd = _alerts_world(world)
     assert _run(tmp_path, []) == 0
     world["kev"], world["nvd"] = kev, nvd
     client = FakeGemini()
     assert _run(tmp_path, [], client=client, now=NOW + timedelta(hours=3)) == 0
-    sent = json.dumps(client.calls, ensure_ascii=False)
-    for asset in load_assets(pipeline.ROOT / "assets.yaml"):  # 자산 id·버전·용도가 들어가지 않는다
-        for token in (asset.id, asset.version, asset.purpose):
-            assert not token or str(token) not in sent, token
-    for token in ("cpe:2.3", "확인 필요", "확정", "지원 종료", "긴급", "높음", "EPSS", "CVSS"):
-        assert token not in sent, token
+    assert len(client.calls) == 3
+    assert_public_fields_only(client.calls)
 
 
 def test_repeat_alert_reuses_stored_summary_without_calling(tmp_path, world, slack):

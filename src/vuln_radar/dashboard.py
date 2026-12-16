@@ -29,6 +29,9 @@ dashboard.json 형식 version 3(2에서 필드만 추가):
   정한 결과는 null. 화면은 표시 버전(asset.version)과 다를 때만 근거 옆에 보인다.
 - match_rules: 이번 실행의 매칭 규칙 버전. assets[]에 비교용 값(match_version, cpe_version, cpe_update, edition,
   eol_date)을 더했다.
+- ai_summaries: items의 CVE 중 검증을 통과한 AI 요약(llm_cache.json에서 옮김).
+- ai_backfill(필드 추가): 요약 없이 알림이 나간 긴급·높음 CVE의 요약 보충 상태. {"waiting": 다음 실행에서 다시 만들
+  CVE, "gave_up": 생성에 3회 실패해 그만둔 CVE}. items에 있는 CVE만, CVE ID순. 보충을 하지 않는 실행은 둘 다 빈 목록.
 """
 
 from __future__ import annotations
@@ -505,6 +508,8 @@ class DashboardInput:
     match_rules: int | None = None
     # CVE → 검증을 통과한 AI 요약(llm_cache.json에서 옮김: summary_ko, action_ko, model, created_at). items에 있는 CVE만 쓴다.
     ai_summaries: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    # 요약 보충 상태: {"waiting": 요약을 기다리는 CVE, "gave_up": 그만둔 CVE}. items에 있는 CVE만 쓴다.
+    ai_backfill: Mapping[str, Iterable[str]] = field(default_factory=dict)
 
 
 def build_dashboard(data: DashboardInput) -> dict[str, Any]:
@@ -559,6 +564,7 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         item.update(times(key))
         items[key] = item
 
+    item_cves = {cve_id for cve_id, _ in items}
     return {
         "version": DASHBOARD_VERSION,
         "generated_at": _time(data.now),
@@ -577,8 +583,12 @@ def build_dashboard(data: DashboardInput) -> dict[str, Any]:
         ],
         "ai_summaries": {
             cve_id: dict(data.ai_summaries[cve_id])
-            for cve_id in sorted({cve_id for cve_id, _ in items})
+            for cve_id in sorted(item_cves)
             if cve_id in data.ai_summaries
+        },
+        "ai_backfill": {
+            key: sorted(item_cves & set(data.ai_backfill.get(key, ())))
+            for key in ("waiting", "gave_up")
         },
     }
 
