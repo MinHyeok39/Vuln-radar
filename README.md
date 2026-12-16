@@ -7,6 +7,7 @@
 - 대시보드: https://minhyeok39.github.io/vuln-radar/
 - `assets.yaml`의 자산 목록은 테스트용 가상 회사 자산이며 실제 기업 정보가 아님.
 - 회사 사용 전환(Private 저장소, 대시보드 비공개, 사내 자산 확인 등): [docs/commercial-path.md](docs/commercial-path.md)
+- 실제 전환 기록(Private 사본에서 실행 3회, 가상 자산 9개, 확인된 한계): [docs/commercial-path.md#실제-전환-기록2026-12-16](docs/commercial-path.md#실제-전환-기록2026-12-16)
 
 ## 구조
 
