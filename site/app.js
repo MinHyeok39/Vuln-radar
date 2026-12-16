@@ -1285,13 +1285,13 @@
   }
 
   // 요약이 없을 때의 문구. 요약 없이 알림이 나간 긴급·높음 CVE는 스캔이 다음 실행에서 다시 만든다(dashboard.json ai_backfill:
-  // waiting = 다시 만들 CVE, gave_up = 3회 실패해 그만둔 CVE). 목록이 아니거나 거기 없으면 기본 문구.
+  // waiting = 다시 만들 CVE, gave_up = 출력 검증에 3회 걸려 그만둔 CVE). 목록이 아니거나 거기 없으면 기본 문구.
   function aiMissingText(cveId) {
     const info = state.board && state.board.ai_backfill;
     const has = (list) => Array.isArray(list) && list.includes(cveId);
     if (info && typeof info === "object" && !Array.isArray(info)) {
       if (has(info.waiting)) return "요약 대기(호출 한도·오류로 생략, 다음 실행에서 보충)";
-      if (has(info.gave_up)) return "요약 없음(생성 3회 실패)";
+      if (has(info.gave_up)) return "요약 없음(출력 검증 3회 실패)";
     }
     return "요약 없음(알림을 보낸 긴급·높음만 요약)";
   }

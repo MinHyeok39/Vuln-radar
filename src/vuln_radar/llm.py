@@ -13,8 +13,9 @@
   서버 쪽 일시 오류(HTTP 500·502·503·504)는 10초 쉬고 1회만 재시도한다. 재시도도 호출 수 상한에 포함한다.
 - 실패하거나 검증에 걸리면 요약 없이 기존 알림을 그대로 보낸다.
 - 보충: 요약 없이 나간 긴급·높음 알림의 CVE는 다음 실행부터 요약만 다시 만든다(슬랙에는 다시 보내지 않고 대시보드에만
-  보인다). 그 실행의 알림이 쓰고 남은 호출 수 안에서만 부르고, 모델을 불렀는데 요약을 얻지 못한 횟수를 CVE별로 세어
-  BACKFILL_MAX_ATTEMPTS(3)회면 그만둔다. 호출 상한·일일 한도로 건너뛴 것은 세지 않는다.
+  보인다). 그 실행의 알림이 쓰고 남은 호출 수 안에서만 부르고, 모델 출력이 검증에 걸려 버려진 횟수를 CVE별로 세어
+  BACKFILL_MAX_ATTEMPTS(3)회면 그만둔다. HTTP 오류·타임아웃·분당 한도와 호출 상한·일일 한도로 요약을 못 만든 것은
+  세지 않는다(모델 쪽 장애가 여러 실행 이어져도 대기열은 그대로 남는다).
 
 LLM_DEFENSE=on(기본)이면 아래 방어를 모두 켠다. off는 공격 비교용 취약한 기준선이다(promptfoo/).
 - 입력: 제어 문자 제거, 필드 길이 제한(설명 2,000자), 실행마다 무작위 구분자로 감싸고
@@ -61,7 +62,7 @@ MAX_OUTPUT_TOKENS = 1024
 LLM_CACHE_FILE = "llm_cache.json"
 CACHE_DAYS = 30
 TARGET_PRIORITIES = (PRIORITY_URGENT, PRIORITY_HIGH)
-BACKFILL_MAX_ATTEMPTS = 3  # 보충에서 모델을 불렀는데 요약을 얻지 못한 횟수가 이만큼이면 그 CVE는 그만둔다
+BACKFILL_MAX_ATTEMPTS = 3  # 보충에서 모델 출력이 검증에 걸려 버려진 횟수가 이만큼이면 그 CVE는 그만둔다
 AI_LABEL = "AI 요약(참고용)"
 
 # 입력 길이 제한(방어 on)
@@ -328,7 +329,7 @@ def validate_output(text: str, *, canary: str | None = None, delimiter: str | No
 class LlmCache:
     """CVE별 요약(방어 on에서 검증을 통과한 것만). 30일 지나면 버린다.
 
-    attempts: 보충에서 모델을 불렀는데 요약을 얻지 못한 횟수(CVE → {"count", "last_at"}). 파일의 backfill_attempts
+    attempts: 보충에서 모델 출력이 검증에 걸려 버려진 횟수(CVE → {"count", "last_at"}). 파일의 backfill_attempts
     필드이고, 이 필드가 없던 파일은 빈 값으로 읽는다. 요약이 저장되면 그 CVE의 횟수는 지운다.
     """
 
@@ -338,7 +339,7 @@ class LlmCache:
         self.changed = False
 
     def attempt_count(self, cve_id: str) -> int:
-        """보충 실패 횟수. 기록이 없거나 형식이 다르면 0."""
+        """보충에서 출력 검증에 걸린 횟수. 기록이 없거나 형식이 다르면 0."""
         record = self.attempts.get(cve_id)
         count = record.get("count") if isinstance(record, dict) else None
         return count if type(count) is int and count > 0 else 0
@@ -442,7 +443,8 @@ def backfill_queue(candidates: Mapping[str, tuple[str, datetime]], cache: LlmCac
     """요약 보충 대기열: (요약을 기다리는 CVE(처리 순서), 그만둔 CVE(CVE ID순)).
 
     candidates: CVE → (등급(긴급·높음), 가장 최근 알림 시각). 유효한 저장 요약이 있는 CVE는 어느 쪽에도 넣지 않는다.
-    처리 순서는 긴급 먼저, 최근에 알린 것 먼저, CVE ID순. 실패 횟수가 BACKFILL_MAX_ATTEMPTS 이상이면 그만둔 쪽이다.
+    처리 순서는 긴급 먼저, 최근에 알린 것 먼저, CVE ID순. 출력 검증에 걸린 횟수가 BACKFILL_MAX_ATTEMPTS 이상이면
+    그만둔 쪽이다.
     """
     waiting: list[str] = []
     gave_up: list[str] = []
@@ -539,13 +541,11 @@ class Summarizer:
     def backfill(self, facts: CveFacts) -> SummaryOutcome:
         """알림 없이 요약만 만든다(보충). 호출 수는 알림 요약과 같은 상한으로 센다.
 
-        모델을 불렀는데 요약을 얻지 못하면(검증에서 버림, HTTP 오류 등) 그 CVE의 실패 횟수를 하나 올린다.
-        호출 상한이나 일일 한도로 건너뛴 것은 세지 않는다.
+        모델 출력이 검증에 걸려 버려진 것(status == "dropped")만 그 CVE의 실패 횟수로 센다. HTTP 오류·타임아웃·
+        분당 한도, 호출 상한·일일 한도로 건너뛴 것은 세지 않는다(모델 쪽 장애로 대기열이 비지 않게).
         """
-        before = self.calls
         outcome = self.summarize(facts)
-        if (outcome.summary is None and self.calls > before and self.cache is not None
-                and outcome.reason not in (SKIP_CALL_LIMIT, SKIP_DAILY_QUOTA)):
+        if outcome.status == "dropped" and self.cache is not None:
             self.cache.add_attempt(facts.cve_id, self.now)
         return outcome
 

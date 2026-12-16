@@ -31,7 +31,7 @@ dashboard.json 형식 version 3(2에서 필드만 추가):
   eol_date)을 더했다.
 - ai_summaries: items의 CVE 중 검증을 통과한 AI 요약(llm_cache.json에서 옮김).
 - ai_backfill(필드 추가): 요약 없이 알림이 나간 긴급·높음 CVE의 요약 보충 상태. {"waiting": 다음 실행에서 다시 만들
-  CVE, "gave_up": 생성에 3회 실패해 그만둔 CVE}. items에 있는 CVE만, CVE ID순. 보충을 하지 않는 실행은 둘 다 빈 목록.
+  CVE, "gave_up": 출력 검증에 3회 걸려 그만둔 CVE}. items에 있는 CVE만, CVE ID순. 보충을 하지 않는 실행은 둘 다 빈 목록.
 """
 
 from __future__ import annotations

@@ -291,16 +291,17 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
   - 본문: 그 실행의 KEV·NVD 레코드 → `nvd_cache.json` → 고른 대상만 NVD에서 CVE ID로 조회해 `nvd_cache.json`에 저장
     - 모델에는 알림 요약과 같은 공개 CVE 필드만 보냄(자산·매칭·배너 정보 없음)
     - 이렇게 저장한 레코드는 매칭 결과를 바꾸지 않음. NVD에 레코드가 없는 CVE는 대상에서 뺌
-  - 실패 횟수: 모델을 불렀는데 요약을 얻지 못한 횟수를 `llm_cache.json` `backfill_attempts`에 CVE별로 기록, 3회면 그만둠
-    - 호출 상한·일일 한도로 건너뛴 것은 세지 않음
+  - 실패 횟수: 모델 출력이 검증에 걸려 버려진 횟수만 `llm_cache.json` `backfill_attempts`에 CVE별로 기록, 3회면 그만둠
+    - HTTP 오류·타임아웃·분당 한도는 세지 않음(모델 쪽 장애가 여러 실행 이어져도 대기열은 그대로 남음)
+    - 호출 상한·일일 한도·시간 제한으로 건너뛴 것도 세지 않음
   - 시점: 슬랙 전송과 기록 저장 뒤, dashboard.json을 만들기 전. 알림을 늦추거나 막지 않음
     - 보충에서 난 오류(NVD, LLM, 파일)는 로그만 남기고 실행은 성공으로 끝남
     - 시간 제한 180초: 넘으면 남은 대상은 다음 실행으로 미룸(진행 중인 요청 하나까지 더해 최악 약 11분, 스캔 단계 제한 25분)
   - 하지 않는 경우: `GEMINI_API_KEY` 없음, `LLM_DEFENSE=off`, dry-run, `PUBLISH_MODE=off`
   - 로그 한 줄: `[LLM 보충] 대상 N건(대기 M건): 새로 만듦 a, 버림 b, 건너뜀 c`(대기 = 이 실행 뒤에도 요약을 기다리는 CVE 수)
-  - dashboard.json `ai_backfill`: `waiting`(다음 실행에서 다시 만들 CVE), `gave_up`(3회 실패해 그만둔 CVE). 화면 문구:
+  - dashboard.json `ai_backfill`: `waiting`(다음 실행에서 다시 만들 CVE), `gave_up`(출력 검증에 3회 걸려 그만둔 CVE). 화면 문구:
     - 대기: "요약 대기(호출 한도·오류로 생략, 다음 실행에서 보충)"
-    - 그만둠: "요약 없음(생성 3회 실패)"
+    - 그만둠: "요약 없음(출력 검증 3회 실패)"
     - 그 밖: "요약 없음(알림을 보낸 긴급·높음만 요약)"
 
 - 대상: 이번 실행에서 실제로 나갈 긴급·높음 알림의 CVE(같은 CVE는 한 번). 모델에는 공개 CVE 필드만 보낸다

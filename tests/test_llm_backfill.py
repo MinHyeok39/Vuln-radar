@@ -25,16 +25,19 @@ from vuln_radar.llm import (
     save_llm_cache,
 )
 from vuln_radar.models import PRIORITY_HIGH, PRIORITY_URGENT, AiSummary, VulnRecord
+from vuln_radar.notifier import SlackNotifier
 from vuln_radar.nvd_cache import NvdCache
 
 from test_discovery import _probes
 from test_llm import GOOD, KEY, Clock, FakeGemini, _ai_blocks, _facts, _summarizer, assert_public_fields_only
-from test_pipeline import CHROME, EXCHANGE, FORTI, NOW, WINDOWS, slack, world  # noqa: F401  (fixture)
+from test_pipeline import (  # noqa: F401  (slack, world는 fixture)
+    CHROME, EXCHANGE, FORTI, NOW, WEBHOOK, WINDOWS, slack, world,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "site" / "app.js").read_text(encoding="utf-8")
 WAITING_TEXT = "요약 대기(호출 한도·오류로 생략, 다음 실행에서 보충)"
-GAVE_UP_TEXT = "요약 없음(생성 3회 실패)"
+GAVE_UP_TEXT = "요약 없음(출력 검증 3회 실패)"
 DEFAULT_TEXT = "요약 없음(알림을 보낸 긴급·높음만 요약)"
 
 
@@ -65,20 +68,25 @@ def _chrome_leaves_window(world):
 
 
 def _chrome_raw(description="Use after free in Chrome lets a remote attacker run code via a crafted page.",
-                end="159.0.8154.58"):
+                end="159.0.8154.58", cve_id=CHROME, score=9.6):
     """CVE ID 조회 응답(NVD 원본). end를 자산 버전보다 낮게 주면 '매칭이 이 레코드를 봤다면 빠졌을' 레코드가 된다."""
-    return VulnRecord(CHROME, "nvd", raw={
-        "id": CHROME, "vulnStatus": "Analyzed", "published": "2026-12-10T06:00:00.000",
+    return VulnRecord(cve_id, "nvd", raw={
+        "id": cve_id, "vulnStatus": "Analyzed", "published": "2026-12-10T06:00:00.000",
         "lastModified": "2026-12-11T00:00:00.000",
         "descriptions": [{"lang": "en", "value": description}],
         "weaknesses": [{"description": [{"lang": "en", "value": "CWE-416"}]}],
         "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {
-            "baseScore": 9.6, "baseSeverity": "CRITICAL", "version": "3.1",
+            "baseScore": score, "baseSeverity": "CRITICAL", "version": "3.1",
             "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:H/I:H/A:H"}}]},
         "configurations": [{"nodes": [{"operator": "OR", "negate": False, "cpeMatch": [{
             "vulnerable": True, "criteria": "cpe:2.3:a:google:chrome:*:*:*:*:*:*:*:*",
             "versionEndExcluding": end, "matchCriteriaId": "00000000-0000-0000-0000-000000000002"}]}]}],
     })
+
+
+def _in_window(cve_id=CHROME, score=9.6):
+    """NVD 수정분에 들어오는 레코드(원본 포함). KEV에도 있는 CVE는 수정분 원본이 nvd_cache.json에 저장되므로 원본이 필요하다."""
+    return nvd.parse({"totalResults": 1, "vulnerabilities": [{"cve": _chrome_raw(cve_id=cve_id, score=score).raw}]})[0]
 
 
 class Picky:
@@ -92,6 +100,17 @@ class Picky:
         self.calls.append(cve)
         self.prompts.append({"system": system, "prompt": prompt})
         return self.response if cve in self.bad else GOOD
+
+
+class Down:
+    """모델 쪽 장애: 모든 호출에 make()가 만든 오류를 던진다. 호출 수만 센다."""
+
+    def __init__(self, make):
+        self.make, self.calls = make, 0
+
+    def generate(self, *, model, system, prompt):
+        self.calls += 1
+        raise self.make()
 
 
 def _cves(client):
@@ -191,7 +210,7 @@ def test_page_has_three_texts_for_a_missing_summary():
     assert "state.board.ai_backfill" in body
     assert 'el("span", { text: aiMissingText(cveId) })' in body  # textContent로만
     assert "innerHTML" not in APP and "insertAdjacentHTML" not in APP and "outerHTML" not in APP
-    assert str(BACKFILL_MAX_ATTEMPTS) + "회 실패" in GAVE_UP_TEXT
+    assert f"출력 검증 {BACKFILL_MAX_ATTEMPTS}회 실패" in GAVE_UP_TEXT
 
 
 # ------------------------------------------------------------------ 호출 수: 알림이 먼저, 남은 만큼만
@@ -255,7 +274,7 @@ def test_this_runs_alert_cves_wait_for_the_next_run(tmp_path, world, slack):
 
 # ------------------------------------------------------------------ 실패 횟수 상한
 
-def test_gives_up_after_three_failed_model_calls(tmp_path, world, slack):
+def test_gives_up_after_three_dropped_outputs(tmp_path, world, slack):
     _alerted_without_summary(tmp_path, world, slack)
     for attempt in range(1, BACKFILL_MAX_ATTEMPTS + 1):
         client, lines = Picky(FORTI), []
@@ -287,18 +306,67 @@ def test_daily_quota_and_call_cap_skips_do_not_count_as_attempts(tmp_path, world
         if (tmp_path / "state" / LLM_CACHE_FILE).exists() else True
     assert _board(tmp_path)["ai_backfill"]["waiting"] == sorted([CHROME, FORTI, WINDOWS])
 
-    # 요약기 단위: 재시도가 호출 상한에 막히면 세지 않고, 버림·오류는 세고, 성공하면 횟수를 지운다
+    # 요약기 단위: 재시도가 호출 상한에 막히면 세지 않고, 검증에서 버려진 출력만 세고, 성공하면 횟수를 지운다
     cache = LlmCache()
     capped = _summarizer(FakeGemini(LlmError("http_503")), Clock(), cache, max_calls=1)
     assert capped.backfill(_facts("CVE-2026-0201")).reason == "call_limit" and capped.calls == 1
     assert capped.backfill(_facts("CVE-2026-0202")).reason == "call_limit"  # 호출 없이 막힘
     assert cache.attempts == {}
-    counted = _summarizer(FakeGemini("not json", LlmError("ReadTimeout"), LlmError("http_400")), Clock(), cache)
-    for _ in range(3):
-        counted.backfill(_facts("CVE-2026-0203"))
-    assert cache.attempt_count("CVE-2026-0203") == 3
+    with_url = json.dumps({"summary_ko": "자세한 내용은 evil.example.com 에서 확인하세요.", "action_ko": "패치 적용"},
+                          ensure_ascii=False)
+    counted = _summarizer(FakeGemini("not json", "", with_url), Clock(), cache)  # 형식 오류, 빈 응답(차단), 금지 내용
+    for count in (1, 2, 3):
+        assert counted.backfill(_facts("CVE-2026-0203")).status == "dropped"
+        assert cache.attempt_count("CVE-2026-0203") == count
     assert counted.backfill(_facts("CVE-2026-0203")).status == "generated" and cache.attempts == {}
     assert capped.calls_left == 0 and counted.calls_left == 6
+
+
+def test_http_errors_timeouts_and_minute_limits_do_not_count_as_attempts():
+    cache, clock = LlmCache(), Clock()
+    client = FakeGemini(
+        LlmError("ReadTimeout"),                                    # 타임아웃
+        LlmError("http_400"),                                       # HTTP 오류(재시도 없음)
+        LlmError("http_503"), LlmError("http_503"),                 # 서버 일시 오류: 재시도도 실패
+        RateLimited(daily=False), RateLimited(daily=False),         # 분당 한도: 재시도도 걸림
+        LlmError("http_503"), "not json",                           # 재시도는 됐지만 출력이 검증에 걸림
+    )
+    summarizer = _summarizer(client, clock, cache)
+    reasons = [summarizer.backfill(_facts(f"CVE-2026-030{n}")).reason for n in range(1, 5)]
+    assert reasons == ["ReadTimeout", "http_400", "http_503", "rate_limit"]
+    assert [o.status for o in summarizer.outcomes] == ["skipped"] * 4 and summarizer.calls == 6
+    assert cache.attempts == {} and not cache.changed  # 모델을 불렀지만 출력이 없던 실패는 세지 않는다
+    dropped = summarizer.backfill(_facts("CVE-2026-0305"))
+    assert (dropped.status, dropped.reason) == ("dropped", "schema") and summarizer.calls == 8
+    assert {cve: record["count"] for cve, record in cache.attempts.items()} == {"CVE-2026-0305": 1}
+
+
+def test_model_outage_across_scans_never_makes_the_queue_give_up(tmp_path, world, slack, monkeypatch):
+    monkeypatch.setattr("vuln_radar.llm.TRANSIENT_RETRY_WAIT_SEC", 0.0)  # 503 재시도 대기(10초)를 기다리지 않는다
+    _alerted_without_summary(tmp_path, world, slack)
+    everyone = sorted([CHROME, FORTI, WINDOWS])
+    outages = [  # (모든 호출이 받는 오류, 로그 사유, CVE당 요청 수)
+        (lambda: LlmError("ReadTimeout"), "skipped:ReadTimeout 3", 1),
+        (lambda: LlmError("http_503"), "skipped:http_503 3", 2),
+        (lambda: RateLimited(daily=False), "skipped:rate_limit 3", 2),
+        (lambda: LlmError("http_500"), "skipped:http_500 3", 2),
+    ]
+    assert len(outages) > BACKFILL_MAX_ATTEMPTS
+    for scan, (make, reason, per_cve) in enumerate(outages, start=2):
+        client, lines = Down(make), []
+        assert _run(tmp_path, lines, client=client, hours=3 * scan) == 0
+        assert client.calls == 3 * per_cve
+        assert _fill_line(lines) == (f"[LLM 보충] 대상 3건(대기 3건): 새로 만듦 0, 버림 0, 건너뜀 3 ({reason}). "
+                                     f"호출 {3 * per_cve}/10회")
+        assert _board(tmp_path)["ai_backfill"] == {"waiting": everyone, "gave_up": []}
+        assert not (tmp_path / "state" / LLM_CACHE_FILE).exists()  # 실패 횟수를 남기지 않는다
+
+    client, lines = FakeGemini(), []  # 장애가 끝난 실행: 그대로 남아 있던 대기열을 채운다
+    assert _run(tmp_path, lines, client=client, hours=3 * (len(outages) + 2)) == 0
+    assert _cves(client) == [FORTI, WINDOWS, CHROME]
+    board = _board(tmp_path)
+    assert set(board["ai_summaries"]) == set(everyone) and board["ai_backfill"] == {"waiting": [], "gave_up": []}
+    assert _json_file(tmp_path, LLM_CACHE_FILE)["backfill_attempts"] == {} and slack.payloads == []
 
 
 def test_old_cache_file_without_attempts_field_is_read_and_field_round_trips(tmp_path):
@@ -452,6 +520,83 @@ def test_records_cached_for_backfill_do_not_change_matching(tmp_path, world, sla
         assert results[0] == results[1]
         assert CHROME in results[0]["entries"]  # 범위 밖 레코드가 저장돼 있어도 기록은 그대로다
     assert world["requested"] == [] and slack.payloads == []
+
+
+# ------------------------------------------------------------------ 슬랙 전송 일부 실패
+
+class OnePerMessage(SlackNotifier):
+    """알림마다 메시지를 하나씩 만든다(메시지 단위의 일부 실패를 만들려고)."""
+
+    def render_alerts(self, alerts, run=None):
+        return [message for alert in alerts for message in super().render_alerts([alert], run)]
+
+
+def test_partial_slack_failure_keeps_undelivered_alert_cves_out_of_backfill(tmp_path, world, slack, monkeypatch):
+    monkeypatch.setattr(pipeline, "create_notifier", lambda channel, *, environ=None: OnePerMessage(
+        WEBHOOK, session=slack, sleep=lambda s: None))
+    first, last = "CVE-2026-0009", "CVE-2026-0010"
+    kev = list(world["kev"])
+    nvd_window = [_in_window()] + [record for record in world["nvd"] if record.cve_id != CHROME]
+    real_backfill = pipeline._backfill_summaries
+
+    def failing_run(folder, fill):
+        """FORTI·WINDOWS·CHROME이 요약 없이 나간 뒤, 알림 3건 중 첫 메시지만 전송된 실행. fill=False면 보충을 뺀다."""
+        world["kev"], world["nvd"] = list(kev), list(nvd_window)
+        slack.statuses = []
+        slack.payloads.clear()
+        _alerted_without_summary(folder, world, slack)
+        # 이번 알림(정렬 순서): first 새 긴급·확정 → CHROME 재알림(높음 → 긴급) → last 새 긴급·확인 필요
+        world["nvd"] = nvd_window + [_in_window(first, score=9.8)]
+        world["kev"] = kev + [VulnRecord(cve, "kev", vendor="Google", product="Chromium", in_kev=True)
+                              for cve in (CHROME, first)] + [
+            VulnRecord(last, "kev", vendor="Google", product="Chrome", in_kev=True)]
+        monkeypatch.setattr(pipeline, "_backfill_summaries", real_backfill if fill else (
+            lambda state, summarizer, **kwargs: pipeline.SummaryBackfill(summarizer)))
+        slack.statuses = [200, 200, 400]  # 머리 메시지, first 알림은 전송, CHROME 알림에서 실패(last는 보내지 못함)
+        client, lines = Picky(CHROME, last), []  # 전송하지 못한 두 CVE는 알림 요약도 검증에 걸려 저장된 요약이 없다
+        code = _run(folder, lines, client=client, hours=6)
+        run = _json_file(folder, "runs.json")["runs"][-1]
+        return {
+            "code": code, "payloads": list(slack.payloads), "calls": client.calls,
+            "state": (folder / "state" / "state.json").read_bytes(),
+            "log": [l for l in lines if not l.startswith("[LLM 보충]")],
+            "run": {k: v for k, v in run.items() if k not in ("started_at", "finished_at")},
+            "fill": _fill_line(lines),
+        }
+
+    plain = failing_run(tmp_path / "plain", fill=False)
+    filled = failing_run(tmp_path / "fill", fill=True)
+
+    # 전송하지 못한 알림의 CVE는 보충 대상이 아니다: 알림 요약에서 한 번씩만 불렀고, 보충은 예전 알림 두 건만 채웠다
+    assert plain["calls"] == [first, CHROME, last]
+    assert filled["calls"] == [first, CHROME, last, FORTI, WINDOWS]
+    assert filled["fill"] == "[LLM 보충] 대상 2건(대기 1건): 새로 만듦 2, 버림 0, 건너뜀 0. 호출 5/10회"
+    board = _board(tmp_path / "fill")
+    assert set(board["ai_summaries"]) == {first, FORTI, WINDOWS}
+    # CHROME은 예전 높음 알림이 요약 없이 나갔으므로 대기로 남고, 한 번도 전송되지 않은 last는 대기열에 없다
+    assert board["ai_backfill"] == {"waiting": [CHROME], "gave_up": []}
+    assert _json_file(tmp_path / "fill", LLM_CACHE_FILE)["backfill_attempts"] == {}  # 알림 요약의 버림은 세지 않는다
+
+    # 실행 결과는 보충이 없을 때와 같다: 실패 종료, 전송한 메시지, 기록(state.json), 실행 기록, 로그
+    assert filled["code"] == plain["code"] == 1
+    assert len(filled["payloads"]) == 3 and len(_ai_blocks(filled["payloads"])) == 1  # 슬랙에는 first의 요약만
+    for key in ("payloads", "state", "log", "run"):
+        assert filled[key] == plain[key], key
+    assert "[전송] 메시지 2/4건, 알림 1/3건 기록" in filled["log"]
+    assert filled["log"][-1].startswith("전송 실패: Slack HTTP 400")
+    assert (filled["run"]["result"], filled["run"]["error"], filled["run"]["alerts_sent"]) == ("failure", "전송 실패", 1)
+    entries = _json_file(tmp_path / "fill", "state.json")["entries"]
+    assert entries[first]["brw-01"]["notified_at"] == (NOW + timedelta(hours=6)).isoformat()
+    assert entries[CHROME]["brw-01"]["priority"] == "high" and last not in entries  # 전송 못 한 알림은 기록하지 않는다
+
+    # 다음 실행: 전송하지 못한 알림이 다시 만들어지고, 요약은 보충이 아니라 알림 요약으로 붙어 슬랙에 나간다
+    slack.payloads.clear()
+    slack.statuses = []
+    client, lines = FakeGemini(), []
+    assert _run(tmp_path / "fill", lines, client=client, hours=9) == 0
+    assert _cves(client) == [CHROME, last] and len(_ai_blocks(slack.payloads)) == 2
+    assert _fill_line(lines) is None
+    assert _board(tmp_path / "fill")["ai_backfill"] == {"waiting": [], "gave_up": []}
 
 
 # ------------------------------------------------------------------ 오류와 시간 제한: 실행은 실패하지 않는다
