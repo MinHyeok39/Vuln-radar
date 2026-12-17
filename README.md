@@ -51,6 +51,15 @@
   - 조회 도중 끊겨도 20건마다 파일에 써 두어 다음 실행이 이어받음
   - 이미 기록된 조합인데 저장 결과가 아예 없는 CVE(예: 기준선 때 NVD 수정분에 있어 재조회에서 빠진 것)는 실행당
     최대 20건까지 한 번만 조회해 저장(NVD에 없으면 "없음"으로 저장해 다시 조회하지 않음)
+  - 수정분 갱신: 저장 결과가 있는 CVE가 NVD 수정분에 다시 오면 그 레코드와 그 실행 시각으로 교체("없음"으로 저장된 것 포함)
+    - 교체하지 않으면 수정분에서 빠진 다음 실행이 점수가 붙기 전의 옛 레코드로 판정해 등급이 되돌아감
+  - 분석 전 레코드: NVD 상태가 Received·Awaiting Analysis·Undergoing Analysis인 저장 결과는
+    1일(config.yaml nvd_requery.unanalyzed_cache_days)이 지나면 없는 것으로 보고 CVE ID로 다시 조회
+    - 적용 범위: 새 조합, 이미 기록된 KEV 이름 일치 조합, [매칭 규칙(v2)](#매칭-규칙v2)의 "다시 평가" 대상
+    - 위 실행당 20건 한도 안에서 조회. 순서는 저장 결과가 아예 없는 것 먼저, 그다음 저장 시각이 오래된 순
+    - 다시 조회하기 전까지는 저장된 레코드를 그대로 사용
+    - Analyzed·Modified·Deferred 레코드와 "없음"은 30일 규칙 그대로
+  - dry-run은 조회 결과와 교체한 레코드를 파일에 쓰지 않음
 
 ## 매칭 규칙(v2)
 
@@ -85,6 +94,8 @@
   - 확인 필요·전체 매칭 집계에는 넣지 않음
 - 다시 평가: 이번 실행 매칭에 없는 확인 필요 기록(NVD 수정분에만 있던 CVE 등)은 CVE ID로 NVD 레코드를 찾아(nvd_cache,
   없으면 조회. [동작 흐름](#동작-흐름)의 실행당 20건 한도를 함께 사용) 같은 규칙으로 다시 판정
+  - 저장된 레코드가 분석 전 상태로 1일이 지났으면 같은 한도 안에서 다시 조회
+  - 그 CVE가 NVD 수정분에 다시 오면 저장 결과도 새 레코드로 교체. 다음 실행의 다시 평가에서 점수와 등급 유지
 - 규칙 버전: state.json `match_rules`(지금 2, `matcher.MATCH_RULES_VERSION`)
   - 기록의 버전과 다르면 그 첫 실행의 확인 필요 → 확정 전환과 제외는 건별로 알리지 않고 요약 메시지
     1건("매칭 규칙 v1 → v2 적용")으로 알림(기준선처럼)
@@ -454,7 +465,7 @@ src/vuln_radar/matcher.py            자산 매칭(규칙 v2): CPE·CNA 범위 �
 src/vuln_radar/scorer.py             우선순위: 긴급(KEV) / 높음 / 보통 / 평가 전 / 낮음
 src/vuln_radar/policy.py             알림 정책: 등급·매칭 상태별 알림 여부, 알림 채널(config.yaml notify)
 src/vuln_radar/state.py              중복 알림 기록: (CVE, 자산)별 최고 수준, 재알림 규칙, 첫 실행 기준선
-src/vuln_radar/nvd_cache.py          KEV 이름 일치 건 NVD 재조회 결과 저장(CVE별, 30일)
+src/vuln_radar/nvd_cache.py          NVD 재조회 결과 저장(CVE별, 30일. 수정분에 오면 교체, 분석 전 레코드는 1일)
 src/vuln_radar/kisa_notices.py       KISA 보안공지 누적 기록(kisa_notices.json)과 대시보드·알림 링크 연결(표시 전용)
 src/vuln_radar/notifier.py           알림 전송: 공통 인터페이스 + 슬랙 Incoming Webhook(Block Kit)
 src/vuln_radar/pipeline.py           실행 진입점(python -m vuln_radar)

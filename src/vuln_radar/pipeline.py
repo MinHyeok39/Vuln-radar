@@ -10,6 +10,11 @@
 - KEV 이름 일치 건의 NVD 재조회 결과는 기록 파일과 같은 폴더의 nvd_cache.json에 CVE별로 저장한다.
   조회는 기록에 없는 새 (CVE, 자산) 조합에 필요한 CVE 중, 저장 결과가 없거나 nvd_requery.cache_days(30일)가
   지난 것만 한다. 저장된 결과는 조회 없이 매칭에 쓴다. 조회 도중 중단돼도 그때까지의 결과는 파일에 남는다.
+- 저장 결과 갱신: 저장 결과가 있는 CVE가 이번 NVD 수정분에 오면 새 레코드로 바꾼다(없음으로 저장된 것 포함).
+  분석 전 상태(Received·Awaiting Analysis·Undergoing Analysis)로 저장된 지 nvd_requery.unanalyzed_cache_days(1일)가
+  지난 레코드는 없는 것으로 보고 CVE ID로 다시 조회한다. 새 조합, 기록된 KEV 이름 일치 조합, 다시 평가 대상 모두에
+  적용하고 실행당 UNCACHED_RECORDED_PER_RUN건 안에서 한다(저장 결과가 아예 없는 것 먼저, 그다음 저장 시각이 오래된 순).
+  다시 조회하기 전까지는 저장된 레코드를 그대로 쓴다. dry-run은 파일에 쓰지 않는다.
 - --dry-run이면 알림을 보내지 않고 기록도 쓰지 않는다. 보낼 메시지만 출력한다.
 - 비밀값은 환경변수로만 읽는다: SLACK_WEBHOOK_URL(알림), NVD_API_KEY(있으면 NVD에 사용). 값은 출력하지 않는다.
 - 수집·전송·기록 중 하나라도 실패하면 종료 코드 1. 전송이 중간에 실패하면 보낸 것까지만 기록한다.
@@ -126,7 +131,7 @@ from .models import (
     RunInfo,
     VulnRecord,
 )
-from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
+from .nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, load_unanalyzed_cache_days, save_cache
 from .notifier import Notifier, NotifierError, SlackNotifier, create_notifier
 from .policy import CHANNEL_SLACK, PUBLISH_LABELS, PUBLISH_OFF, PUBLISH_PAGES, load_policy, load_publish_mode
 from .state import AlertState, AssetRecord, StateError, apply, load_state, plan, save_state
@@ -258,6 +263,7 @@ def _uncached_recorded(
 
     새 조합만 재조회하던 때(첫 실행 등)에 수정분에 있어 재조회에서 빠졌고, 그 뒤로는 기록된 조합이라 다시 조회되지
     않던 CVE를 채운다. 저장 결과가 오래된 것은 대상이 아니다(새 조합이 생길 때 _requery_targets 쪽이 다시 조회).
+    분석 전 상태로 오래 저장된 것은 호출한 쪽에서 따로 고른다(NvdCache.is_stale_unanalyzed).
     """
     return sorted({
         m.cve_id for m in matches
@@ -672,6 +678,7 @@ def _execute(
     scoring = scorer.load_config(root / "config.yaml")
     policy = load_policy(root / "config.yaml")
     cache_days = load_cache_days(root / "config.yaml")
+    unanalyzed_days = load_unanalyzed_cache_days(root / "config.yaml")
     load_missed_grace_hours(root / "config.yaml")  # 잘못된 값이면 여기서 실패시킨다(실행 기록은 기본값으로 남김)
     kisa_settings = load_kisa_settings(root / "config.yaml")
     cache_path = Path(state_path).parent / NVD_CACHE_FILE
@@ -731,7 +738,11 @@ def _execute(
     # 저장하지 않으면 다음 실행부터(수정분에서 빠지고 이미 기록된 조합이라 재조회도 안 해서) NVD 레코드 없이 매칭된다.
     kev_named = {m.cve_id for m in match(kev_records, assets) if m.basis == BASIS_NAME_ONLY}
     window_hits = [r for r in nvd_records if r.cve_id in kev_named]
-    for record in window_hits:
+    # 저장 결과가 이미 있는 CVE가 이번 수정분에 왔으면 새 레코드와 이번 시각으로 바꾼다(없음으로 저장된 것 포함).
+    # 바꾸지 않으면 수정분에서 빠진 다음 실행이 점수가 붙기 전의 옛 레코드로 다시 판정한다.
+    # 저장 파일은 cve.id가 키와 같아야 읽히므로 NVD 원본이 붙은 레코드만 넣는다.
+    replaced = [r for r in nvd_records if r.cve_id in cache.entries and r.raw.get("id") == r.cve_id]
+    for record in [*window_hits, *replaced]:
         cache.put(record.cve_id, record.raw, now)
 
     # 2. 매칭, KEV 이름으로만 맞은 건은 NVD에서 CVE ID로 다시 조회해 다시 매칭.
@@ -750,9 +761,16 @@ def _execute(
     stale = sorted(reviews + moved)
     stale_cves = sorted({cve for cve, _ in stale} - window)
     stale_uncached = [cve for cve in stale_cves if cve not in cache.entries and cve not in fetch and cve not in uncached]
-    backfill = (uncached + stale_uncached)[:UNCACHED_RECORDED_PER_RUN]
-    stale_backfill = [cve for cve in backfill if cve in stale_uncached]
-    backfill = [cve for cve in backfill if cve not in stale_uncached]
+    # 분석 전 상태로 저장된 지 unanalyzed_days가 지난 저장 결과는 없는 것으로 본다. 세 가지 고르기(새 조합, 기록된 KEV
+    # 이름 일치 조합, 다시 평가 대상)에 모두 적용하고, 저장 시각이 오래된 순으로 줄 세운다. 이미 조회하기로 한 것은 뺀다.
+    aged = sorted(
+        {cve for cve in [*name_only, *stale_cves] if cache.is_stale_unanalyzed(cve, now, unanalyzed_days)} - set(fetch),
+        key=lambda cve: (cache.entries[cve].fetched_at, cve))
+    # 실행당 상한 안에서: 저장 결과가 아예 없는 것 먼저, 그다음 분석 전 상태로 오래된 것.
+    queue = (uncached + stale_uncached + aged)[:UNCACHED_RECORDED_PER_RUN]
+    backfill = [cve for cve in queue if cve in set(uncached)]
+    stale_backfill = [cve for cve in queue if cve in set(stale_uncached)]
+    aged_backfill = [cve for cve in queue if cve in set(aged)]
     if fetch:
         out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건 중 새 조합 {len(targets)}건, "
             f"저장 결과가 없거나 {cache_days}일 지난 {len(fetch)}건을 NVD에서 CVE ID로 조회")
@@ -769,6 +787,12 @@ def _execute(
         out(f"[다시 평가] {what}(CVE {len(stale_cves)}건)을 NVD 레코드로 다시 판정"
             + (f", 저장 결과가 없는 {len(stale_uncached)}건 중 {len(stale_backfill)}건을 조회" if stale_uncached else ""))
         fetch = fetch + stale_backfill
+    if aged:
+        out(f"[재조회] 분석 전 상태로 저장된 지 {unanalyzed_days}일이 지난 NVD 레코드 {len(aged)}건 중 "
+            f"{len(aged_backfill)}건을 CVE ID로 다시 조회(실행당 최대 {UNCACHED_RECORDED_PER_RUN}건, 저장 결과가 없는 것 다음 순서)"
+            + (f": {', '.join(aged_backfill[:5])}" + (" 외" if len(aged_backfill) > 5 else "") if aged_backfill else ""))
+        fetch = fetch + aged_backfill
+    fetched = set(fetch)
     if fetch:
         log.requeried = len(fetch)
         try:
@@ -781,7 +805,7 @@ def _execute(
             out(f"재조회 결과 저장 실패: {type(exc).__name__}")
             log.fail("재조회 결과 저장 실패")
             return 1
-    if window_hits and not dry_run:
+    if (window_hits or replaced) and not dry_run:
         try:
             save_cache(cache, cache_path)
         except OSError as exc:
@@ -793,13 +817,16 @@ def _execute(
     if name_only:
         missing = [cve for cve in name_only if cache.record(cve) is None]
         out(f"[재조회] KEV 이름으로만 매칭된 CVE {len(name_only)}건(이번 수정분에 있는 것 제외): "
-            f"NVD 레코드 {len(extra)}건 사용(이번 조회 {len(fetch) - len(stale_backfill)}건, 나머지는 저장 결과)"
+            f"NVD 레코드 {len(extra)}건 사용(이번 조회 {sum(1 for cve in name_only if cve in fetched)}건, 나머지는 저장 결과)"
             + (f", NVD 레코드 없음 {len(missing)}건: {', '.join(missing[:5])}" if missing else ""))
     if stale_extra:
         out(f"[다시 평가] NVD 레코드 {len(stale_extra)}건 사용")
     extra += stale_extra
     if window_hits:
         out(f"  이번 수정분에 있는 KEV 이름 일치 CVE {len(window_hits)}건의 NVD 레코드를 저장"
+            + ("(dry-run이라 파일에는 안 씀)" if dry_run else ""))
+    if replaced:
+        out(f"[재조회] 이번 수정분에 온 CVE 중 저장 결과가 있던 {len(replaced)}건을 새 NVD 레코드로 교체"
             + ("(dry-run이라 파일에는 안 씀)" if dry_run else ""))
     before = Counter(m.status for m in matches)
     records += extra

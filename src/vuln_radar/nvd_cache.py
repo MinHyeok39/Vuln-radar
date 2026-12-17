@@ -3,6 +3,11 @@
 - CVE마다 조회 시각과 NVD 원본 응답(vulnerabilities[].cve)을 저장한다. NVD에 없거나 Rejected면 cve는 null.
 - 저장 결과가 있으면 다시 조회하지 않는다. config.yaml ``nvd_requery.cache_days``(30일)가 지난 결과는,
   기록에 없는 새 (CVE, 자산) 조합이 그 CVE를 필요로 할 때 다시 조회한다.
+- 수정분 갱신: 저장 결과가 있는 CVE가 NVD 수정분에 다시 오면 그 레코드와 그 실행 시각으로 바꾼다(pipeline, 없음으로
+  저장된 것 포함). 바꾸지 않으면 수정분에서 빠진 다음 실행부터 점수가 붙기 전의 옛 레코드로 되돌아간다.
+- 분석 전 레코드: vulnStatus가 Received·Awaiting Analysis·Undergoing Analysis인 레코드는 점수·CPE가 아직 없을 수 있다.
+  ``nvd_requery.unanalyzed_cache_days``(1일)가 지나면 없는 것으로 보고 CVE ID로 다시 조회한다(is_stale_unanalyzed).
+  다시 조회하기 전까지는 저장된 레코드를 그대로 쓴다. Analyzed·Modified·Deferred와 없음(null)은 위 30일 규칙 그대로다.
 - 파일은 CVE 하나가 한 줄인 JSON이다(키 정렬). 그래서 bot-state의 diff가 CVE 단위로 보인다.
 """
 
@@ -23,6 +28,10 @@ from .models import VulnRecord, normalize_cve_id
 
 CACHE_VERSION = 1
 DEFAULT_CACHE_DAYS = 30
+DEFAULT_UNANALYZED_CACHE_DAYS = 1
+# NVD가 아직 분석을 끝내지 않은 상태. 점수·CPE가 나중에 붙으므로 저장 결과를 오래 믿지 않는다.
+UNANALYZED_STATUSES = frozenset({"Received", "Awaiting Analysis", "Undergoing Analysis"})
+_SECTION_KEYS = ("cache_days", "unanalyzed_cache_days")
 
 
 class CacheError(RuntimeError):
@@ -46,6 +55,16 @@ class NvdCache:
         entry = self.entries.get(cve_id)
         return entry is not None and now - entry.fetched_at <= timedelta(days=max_age_days)
 
+    def is_stale_unanalyzed(self, cve_id: str, now: datetime, max_age_days: int) -> bool:
+        """분석 전 상태(UNANALYZED_STATUSES)의 레코드로 저장된 지 max_age_days일이 넘었으면 참.
+
+        항목이 없거나 없음(null)으로 저장된 것, 분석이 끝난 레코드는 거짓이다(is_fresh의 기간 규칙을 따른다)."""
+        entry = self.entries.get(cve_id)
+        if entry is None or entry.cve is None:
+            return False
+        return (entry.cve.get("vulnStatus") in UNANALYZED_STATUSES
+                and now - entry.fetched_at > timedelta(days=max_age_days))
+
     def record(self, cve_id: str) -> VulnRecord | None:
         """저장된 원본을 수집기와 같은 방식(nvd.parse)으로 VulnRecord로 바꾼다. 없으면 None."""
         entry = self.entries.get(cve_id)
@@ -55,19 +74,28 @@ class NvdCache:
         return records[0] if records else None
 
 
-def load_cache_days(config_path: str | Path) -> int:
-    """config.yaml의 nvd_requery.cache_days. 절이 없으면 기본 30일."""
+def _requery_days(config_path: str | Path, key: str, default: int) -> int:
     with Path(config_path).open(encoding="utf-8") as stream:
         data = yaml.safe_load(stream) or {}
     section = data.get("nvd_requery")
     if section is None:
-        return DEFAULT_CACHE_DAYS
-    if not isinstance(section, dict) or set(section) - {"cache_days"}:
-        raise ValueError("nvd_requery: cache_days만 둘 수 있습니다")
-    days = section.get("cache_days", DEFAULT_CACHE_DAYS)
+        return default
+    if not isinstance(section, dict) or set(section) - set(_SECTION_KEYS):
+        raise ValueError(f"nvd_requery: {', '.join(_SECTION_KEYS)}만 둘 수 있습니다")
+    days = section.get(key, default)
     if isinstance(days, bool) or not isinstance(days, int) or days < 0:
-        raise ValueError("nvd_requery.cache_days: 0 이상의 정수여야 합니다")
+        raise ValueError(f"nvd_requery.{key}: 0 이상의 정수여야 합니다")
     return days
+
+
+def load_cache_days(config_path: str | Path) -> int:
+    """config.yaml의 nvd_requery.cache_days. 절이나 값이 없으면 기본 30일."""
+    return _requery_days(config_path, "cache_days", DEFAULT_CACHE_DAYS)
+
+
+def load_unanalyzed_cache_days(config_path: str | Path) -> int:
+    """config.yaml의 nvd_requery.unanalyzed_cache_days(분석 전 레코드를 믿는 기간). 절이나 값이 없으면 기본 1일."""
+    return _requery_days(config_path, "unanalyzed_cache_days", DEFAULT_UNANALYZED_CACHE_DAYS)
 
 
 def load_cache(path: str | Path) -> NvdCache:

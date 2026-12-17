@@ -6,7 +6,14 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from vuln_radar import nvd_cache
-from vuln_radar.nvd_cache import CacheError, NvdCache, load_cache, load_cache_days, save_cache
+from vuln_radar.nvd_cache import (
+    CacheError,
+    NvdCache,
+    load_cache,
+    load_cache_days,
+    load_unanalyzed_cache_days,
+    save_cache,
+)
 
 NOW = datetime(2026, 12, 11, 6, tzinfo=UTC)
 
@@ -87,6 +94,26 @@ def test_corrupt_cache_raises(tmp_path, content):
         load_cache(path)
 
 
+@pytest.mark.parametrize("status, stale", [
+    ("Received", True), ("Awaiting Analysis", True), ("Undergoing Analysis", True),
+    ("Analyzed", False), ("Modified", False), ("Deferred", False),
+])
+def test_only_unanalyzed_records_go_stale_after_the_short_limit(status, stale):
+    cache = NvdCache()
+    cache.put("CVE-2026-0003", _cve(status=status), NOW)
+    assert not cache.is_stale_unanalyzed("CVE-2026-0003", NOW + timedelta(days=1), 1)  # 딱 하루는 아직 믿는다
+    assert cache.is_stale_unanalyzed("CVE-2026-0003", NOW + timedelta(days=1, seconds=1), 1) is stale
+    assert cache.is_stale_unanalyzed("CVE-2026-0003", NOW + timedelta(seconds=1), 0) is stale
+    assert cache.is_fresh("CVE-2026-0003", NOW + timedelta(days=30), 30)  # 30일 규칙은 상태와 관계없이 그대로
+
+
+def test_missing_and_none_entries_are_not_stale_unanalyzed():
+    cache = NvdCache()
+    cache.put("CVE-2026-0004", None, NOW)  # NVD에 없음으로 저장
+    assert not cache.is_stale_unanalyzed("CVE-2026-0004", NOW + timedelta(days=29), 1)
+    assert not cache.is_stale_unanalyzed("CVE-2026-0005", NOW + timedelta(days=29), 1)  # 항목 없음
+
+
 def _config(tmp_path, text):
     path = tmp_path / "config.yaml"
     path.write_text(text, encoding="utf-8")
@@ -114,3 +141,35 @@ def test_invalid_cache_days(tmp_path, text):
 def test_repository_config_sets_30_days():
     from pathlib import Path
     assert load_cache_days(Path(__file__).resolve().parents[1] / "config.yaml") == 30
+
+
+def test_unanalyzed_cache_days_from_config(tmp_path):
+    both = _config(tmp_path, "nvd_requery:\n  cache_days: 7\n  unanalyzed_cache_days: 3\n")
+    assert (load_cache_days(both), load_unanalyzed_cache_days(both)) == (7, 3)
+    assert load_unanalyzed_cache_days(_config(tmp_path, "nvd_requery:\n  unanalyzed_cache_days: 0\n")) == 0
+    # 절이나 값이 없으면 기본 1일. 한쪽만 적어도 다른 쪽은 기본값
+    assert nvd_cache.DEFAULT_UNANALYZED_CACHE_DAYS == 1
+    assert load_unanalyzed_cache_days(_config(tmp_path, "priority: {}\n")) == 1
+    assert load_unanalyzed_cache_days(_config(tmp_path, "nvd_requery: {}\n")) == 1
+    assert load_unanalyzed_cache_days(_config(tmp_path, "nvd_requery:\n  cache_days: 7\n")) == 1
+    assert load_cache_days(_config(tmp_path, "nvd_requery:\n  unanalyzed_cache_days: 3\n")) == 30
+
+
+@pytest.mark.parametrize("text", [
+    "nvd_requery: 1\n",
+    "nvd_requery:\n  unanalyzed_cache_days: -1\n",
+    "nvd_requery:\n  unanalyzed_cache_days: true\n",
+    "nvd_requery:\n  unanalyzed_cache_days: 1.5\n",
+    "nvd_requery:\n  unanalyzed_cache_days: '1'\n",
+    "nvd_requery:\n  unanalyzed_cache_days:\n",
+    "nvd_requery:\n  unanalyzed_cache_day: 1\n",
+])
+def test_invalid_unanalyzed_cache_days(tmp_path, text):
+    with pytest.raises(ValueError, match="nvd_requery"):
+        load_unanalyzed_cache_days(_config(tmp_path, text))
+
+
+def test_repository_config_sets_unanalyzed_1_day():
+    from pathlib import Path
+    assert load_unanalyzed_cache_days(Path(__file__).resolve().parents[1] / "config.yaml") == 1
+    assert "unanalyzed_cache_days: 1" in (Path(__file__).resolve().parents[1] / "config.yaml").read_text(encoding="utf-8")
