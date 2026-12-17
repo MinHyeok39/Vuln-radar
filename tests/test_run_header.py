@@ -23,7 +23,7 @@ from test_notifier import make_alert
 from test_pipeline import CHROME, NOW, _kev, _run, slack, world  # noqa: F401  (fixture 재사용)
 
 SCAN = datetime(2026, 12, 15, 0, 21, tzinfo=UTC)  # KST 2026-12-15(화) 09:21
-DASHBOARD = "https://minhyeok39.github.io/vuln-radar/"
+DASHBOARD = "https://minhyeok39.github.io/Vuln-radar/"
 
 
 def _info(**kwargs):
@@ -239,7 +239,7 @@ def test_pipeline_header_goes_first_and_alerts_carry_dates(tmp_path, world, slac
     # NOW = 2026-12-11 06:00Z = 15:00 KST(금), 슬롯 03:17Z = 12:17 KST
     assert ":satellite_antenna: vuln-radar 스캔 · 2026-12-11(금) 15:00 KST" in header
     assert "외부 예약 12:17 슬롯 · 실행 #17 · 기준선 4건 기록" in header
-    assert '"url": "https://minhyeok39.github.io/vuln-radar/"' in header
+    assert '"url": "https://minhyeok39.github.io/Vuln-radar/"' in header
     assert "기준선 4건 기록" in baseline
     assert all(p["text"].startswith("[12/11 15:00] ") for p in slack.payloads)
 
@@ -282,7 +282,7 @@ def test_dry_run_prints_header_and_times(tmp_path, world, slack):
     first = text.index("--- 메시지 1/2 ---")
     assert text.index("# :satellite_antenna: vuln-radar 스캔 · 2026-12-11(금) 15:00 KST") > first
     assert "(미리보기) [12/11 15:00] vuln-radar 스캔 · 수동 · 실행 #17 · 기준선 4건 기록" in text
-    assert "[버튼] 대시보드 열기 -> https://minhyeok39.github.io/vuln-radar/" in text
+    assert "[버튼] 대시보드 열기 -> https://minhyeok39.github.io/Vuln-radar/" in text
     assert text.index("--- 메시지 2/2 ---") > text.index("수동 · 실행 #17")
     # 기준선이 아니었다면 보냈을 예시 알림에도 맨 아래 줄이 붙는다
     assert "스캔 12/11 15:00 KST · #17" in text[text.index("--- 예시 메시지 1 ---"):]

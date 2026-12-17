@@ -43,7 +43,7 @@ def _run(tmp_path, lines, environ):  # noqa: F811  (environ을 넘기는 판)
 def test_pages_mode_is_the_default_and_keeps_the_button(tmp_path, world, slack, mode):
     lines = _alert_run(tmp_path, world, slack, mode)
     assert not any(line.startswith("[게시]") for line in lines)
-    assert [b["url"] for b in _buttons(slack.payloads[:1])] == ["https://minhyeok39.github.io/vuln-radar/"]
+    assert [b["url"] for b in _buttons(slack.payloads[:1])] == ["https://minhyeok39.github.io/Vuln-radar/"]
     assert (tmp_path / "state" / "dashboard.json").exists()
 
 

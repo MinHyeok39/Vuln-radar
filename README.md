@@ -4,7 +4,7 @@
 
 - 실행: GitHub Actions에서 3시간마다(KST 0:17, 3:17, …, 21:17) 수집 → 매칭 → 우선순위 → 슬랙 알림 → 대시보드 갱신
 - 호출: 외부 예약(Google Apps Script → `workflow_dispatch`)이 주, GitHub 예약(cron `17 */3 * * *`)은 보조. 정각은 예약 실행이 몰려 늦거나 빠지므로 17분으로 정함
-- 대시보드: https://minhyeok39.github.io/vuln-radar/
+- 대시보드: https://minhyeok39.github.io/Vuln-radar/
 - 자산: `assets.yaml`은 테스트용 가상 소규모 회사 자산이며 실제 기업 정보가 아님
 - 회사 사용 전환(Private 저장소, 대시보드 비공개, 사내 자산 확인 등): [docs/commercial-path.md](docs/commercial-path.md)
 - 실제 전환 기록(Private 사본에서 실행 3회, 가상 자산 9개, 확인된 한계): [docs/commercial-path.md#실제-전환-기록2026-12-16](docs/commercial-path.md#실제-전환-기록2026-12-16)
@@ -131,7 +131,7 @@
 - 배경: GitHub 예약 실행(`schedule`, cron `17 */3 * * *`)이 늦거나 빠지는 때가 있음(2026-12-13 19:42 #6 이후 한동안 멈춤)
 - 방식: 외부(Google Apps Script)가 예정 시각마다 같은 scan 워크플로를 `workflow_dispatch`로 호출. GitHub cron은 그대로 둠
 - 호출: Apps Script 시간 트리거가 예정 시각(UTC 0:17, 3:17, …, 21:17)에
-  `POST https://api.github.com/repos/<소유자>/vuln-radar/actions/workflows/scan.yml/dispatches` 전송
+  `POST https://api.github.com/repos/<소유자>/Vuln-radar/actions/workflows/scan.yml/dispatches` 전송
   - 본문: `{"ref": "main", "inputs": {"source": "external", "scheduled_for": "2026-12-14T12:17:00Z"}}`
   - `scheduled_for`: 그 슬롯의 예정 시각(ISO 8601 UTC, 초 0)
 - 기록: 실행 방식은 `external`(대시보드 "외부 예약")

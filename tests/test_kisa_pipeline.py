@@ -89,7 +89,7 @@ def test_scan_reads_feed_once_and_shows_notices_on_dashboard_and_footer(tmp_path
     lines = _alerts(tmp_path, world, (first, second))
     for session in (first, second):  # 실행마다 GET 한 번, 정해진 주소 하나
         assert [call["url"] for call in session.calls] == ["https://knvd.krcert.or.kr/rss/security/notice"]
-        assert session.calls[0]["headers"]["User-Agent"] == "vuln-radar (+https://github.com/MinHyeok39/vuln-radar)"
+        assert session.calls[0]["headers"]["User-Agent"] == "vuln-radar (+https://github.com/MinHyeok39/Vuln-radar)"
         assert session.calls[0]["timeout"] == 10.0 and session.calls[0]["allow_redirects"] is False
     assert _kisa_lines(lines) == ["[KISA] 보안공지 4건 읽음(새 공지 4건), 누적 4건",
                                   "[KISA] 보안공지 4건 읽음(새 공지 0건), 누적 4건"]

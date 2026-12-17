@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 SOURCE = "kisa"
 FEED_URL = "https://knvd.krcert.or.kr/rss/security/notice"
-USER_AGENT = "vuln-radar (+https://github.com/MinHyeok39/vuln-radar)"
+USER_AGENT = "vuln-radar (+https://github.com/MinHyeok39/Vuln-radar)"
 
 TIMEOUT = 10.0               # 한 번의 시도(연결 + 본문 읽기)에 쓰는 시간 상한(초)
 RETRIES = 1                  # 다시 시도하는 횟수

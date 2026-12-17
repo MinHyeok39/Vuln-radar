@@ -279,7 +279,7 @@ def test_collect_sends_one_get_with_limits(sleep_recorder):
     assert len(feed.notices) == 4 and sleep_recorder.calls == [] and response.closed
     assert session.calls == [{
         "url": "https://knvd.krcert.or.kr/rss/security/notice",
-        "headers": {"User-Agent": "vuln-radar (+https://github.com/MinHyeok39/vuln-radar)",
+        "headers": {"User-Agent": "vuln-radar (+https://github.com/MinHyeok39/Vuln-radar)",
                     "Accept": "application/rss+xml, text/xml"},
         "timeout": 10.0, "stream": True, "allow_redirects": False,
     }]
@@ -611,7 +611,7 @@ def test_code_only_knows_the_feed_and_the_notice_detail_address():
     assert urls == {"https://knvd.krcert.or.kr/rss/security/notice", "https://knvd.krcert.or.kr"} or \
         urls == {"https://knvd.krcert.or.kr/rss/security/notice"}
     assert kisa.FEED_URL == "https://knvd.krcert.or.kr/rss/security/notice"
-    assert kisa.USER_AGENT == "vuln-radar (+https://github.com/MinHyeok39/vuln-radar)"
+    assert kisa.USER_AGENT == "vuln-radar (+https://github.com/MinHyeok39/Vuln-radar)"
 
 
 def test_workflow_saves_the_index_but_deploy_copies_only_two_files():
