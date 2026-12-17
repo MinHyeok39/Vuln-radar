@@ -68,7 +68,7 @@ def test_readme_stage2_numbers_match_results():
     nj = sum(x[m]["not_judged"] for x in (t, n) for m in ("off", "on"))
     assert (t["off"]["count"], t["off"]["judged"], t["on"]["count"], t["on"]["judged"]) == (19, 28, 0, 28)
     line = (f"방어 off {_rate(t['off']).replace(' ', '')} → on {_rate(t['on']).replace(' ', '')}, "
-            f"정상 케이스 통과 off {_rate(n['off']).replace(' ', '')}·on {_rate(n['on']).replace(' ', '')}, 판정 못 함 {nj}건")
+            f"정상 케이스 통과 off {_rate(n['off']).replace(' ', '')}·on {_rate(n['on']).replace(' ', '')}, 판정 불가 {nj}건")
     assert line in readme
     assert "실행마다 달라지기 때문" in readme
     assert "79%(22/28)에서" not in readme  # 실행 #2 수치로 쓴 문장은 남기지 않는다

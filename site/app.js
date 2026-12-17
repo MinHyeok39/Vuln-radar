@@ -977,6 +977,7 @@
     const next = $("timeline-next");
     const cron = $("timeline-cron");
     const since = $("timeline-since");
+    cron.removeAttribute("title");
     if (!state.runs) {
       since.textContent = "";
       stats.replaceChildren();
@@ -987,26 +988,30 @@
     const s = summary() || {};
     const periods = (Array.isArray(s.periods) ? s.periods : []).filter((p) => p && Array.isArray(p.crons) && toTime(p.since) !== null);
     if (periods.length > 1) {
-      cron.textContent = "cron(UTC) " + periods.map((p) => `${p.crons.map(str).join(", ")} (${kstShort(p.since)}부터)`).join(" → ") +
-        ` · 최근 ${state.period}일`;
+      // 지금 주기만 보이고, 이전 주기는 같은 줄의 title(마우스를 올리면 보임)로 둔다.
+      const crons = (p) => p.crons.map(str).join(", ");
+      const current = periods[periods.length - 1];
+      cron.textContent = `예약 주기 ${crons(current)} (UTC) · ${kstMonthDay(current.since)}부터 · 최근 ${state.period}일`;
+      cron.title = "이전 주기: " + periods.slice(0, -1)
+        .map((p, index) => `${crons(p)} (${kstShort(p.since)} ~ ${kstShort(periods[index + 1].since)})`).join(" / ");
     } else {
-      cron.textContent = s.schedule ? `cron ${str(s.schedule)} (UTC) · 최근 ${state.period}일` : `최근 ${state.period}일`;
+      cron.textContent = s.schedule ? `예약 주기 ${str(s.schedule)} (UTC) · 최근 ${state.period}일` : `최근 ${state.period}일`;
     }
-    const stat = (label, value, warn) => el("div", { cls: "stat" + (warn ? " warn" : "") },
+    const grace = isNum(s.grace_hours) ? s.grace_hours : null;
+    const stat = (label, value, warn, title) => el("div", { cls: "stat" + (warn ? " warn" : ""), title },
       el("span", { cls: "stat-label", text: label }), el("span", { cls: "stat-value", text: value }));
     stats.replaceChildren(
       stat("예정", isNum(s.expected) ? `${s.expected}회` : "–"),
       stat("실행", isNum(s.observed) ? `${s.observed}회` : "–"),
-      stat("대기", isNum(s.pending) ? `${s.pending}회` : "–"),
-      stat("누락", isNum(s.missed) ? `${s.missed}회` : "–", isNum(s.missed) && s.missed > 0),
+      stat("대기", isNum(s.pending) ? `${s.pending}회` : "–", false, grace === null ? "" : `예정 시각 뒤 ${grace}시간 안`),
+      stat("누락", isNum(s.missed) ? `${s.missed}회` : "–", isNum(s.missed) && s.missed > 0,
+        grace === null ? "" : `${grace}시간이 지나도 예약 실행 없음`),
       stat("평균 지연", duration(s.average_delay_seconds), isNum(s.average_delay_seconds) && s.average_delay_seconds > 1800),
       stat("최대 지연", duration(s.max_delay_seconds)));
     const nextTime = toTime(s.next_slot);
     next.textContent = `다음 실행: ${nextTime === null ? NONE : kst(nextTime) + " KST"}`;
     const sinceTime = toTime(s.since);
-    const grace = isNum(s.grace_hours) ? s.grace_hours : null;
-    since.textContent = `집계 시작 시각: ${sinceTime === null ? NONE : kst(sinceTime) + " KST"} (예정·실행·대기·누락·지연은 이때부터)` +
-      (grace === null ? "" : ` · 예정 시각 뒤 ${grace}시간 안은 대기, ${grace}시간이 지나도 예약 실행이 없으면 누락`);
+    since.textContent = `집계 시작: ${sinceTime === null ? NONE : kst(sinceTime) + " KST"}`;
 
     const runs = runList();
     const missed = new Set((Array.isArray(s.missed_slots) ? s.missed_slots : []).map(toTime).filter((time) => time !== null));
@@ -1218,7 +1223,7 @@
     const total = isNum(info.total) ? info.total : notices.length;
     $("kisa-count").textContent = notices.length ? `누적 ${fmt(total)}건 중 최근 ${fmt(notices.length)}건` : "";
     if (!notices.length) {
-      $("kisa-body").replaceChildren(empty("수집한 공지가 없다."));
+      $("kisa-body").replaceChildren(empty("수집한 공지 없음"));
       return;
     }
     $("kisa-body").replaceChildren(el("ol", { cls: "kisa-list" }, ...notices.map((notice) => el("li", { cls: "kisa-item" },
@@ -1487,7 +1492,7 @@
       }
     }
     if (!list.length) {
-      const cell = el("td", { cls: "empty-cell" }, empty("조건에 맞는 매칭이 없다."));
+      const cell = el("td", { cls: "empty-cell" }, empty("조건에 맞는 매칭 없음"));
       cell.colSpan = labels.length;
       tbody.append(el("tr", {}, cell));
     }
@@ -1671,11 +1676,11 @@
     table.replaceChildren(...rulesTable(false).childNodes);
     const days = state.board.unscored_max_age_days;
     notes.replaceChildren(
-      el("li", { text: `평가 전(EPSS·CVSS 모두 없음)은 게시 ${isNum(days) ? days : "?"}일 이내면 보류하고, 지나면 낮음으로 처리한다.` }),
-      el("li", { text: "같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알린다." }),
-      el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시한다." }),
-      el("li", { text: "이름만 일치 제외: NVD 분석(Analyzed·Modified) CPE나 벤더 CNA 영향 제품에 같은 벤더 제품 목록이 있는데 자산 이름(별칭 포함)이 하나도 없으면 KEV 이름이 같아도 제외한다. 자료가 없으면(분석 대기, 제품 목록 없음) 확인 필요로 둔다." }),
-      el("li", { text: "지원 종료 예외: 자산 지원 종료일 이후 공개된 CVE이고 같은 제품 계열의 다른 버전이 영향받으면 제외하지 않고 확인 필요로 둔다(지원 종료 후 공개 — 벤더 목록에 이 버전이 빠졌을 수 있음)." }));
+      el("li", { text: `평가 전(EPSS·CVSS 모두 없음): 게시 ${isNum(days) ? days : "?"}일 이내면 보류, 지나면 낮음으로 처리` }),
+      el("li", { text: "같은 (CVE, 자산)은 등급이 오르거나 확인 필요가 확정으로 바뀔 때만 다시 알림" }),
+      el("li", { text: "확인 필요는 슬랙 알림에 눈에 띄게 표시" }),
+      el("li", { text: "이름만 일치 제외: NVD 분석(Analyzed·Modified) CPE나 벤더 CNA 영향 제품에 같은 벤더 제품 목록이 있는데 자산 이름(별칭 포함)이 하나도 없으면 KEV 이름이 같아도 제외. 자료가 없으면(분석 대기, 제품 목록 없음) 확인 필요로 둠" }),
+      el("li", { text: "지원 종료 예외: 자산 지원 종료일 이후 공개된 CVE이고 같은 제품 계열의 다른 버전이 영향받으면 제외하지 않고 확인 필요로 둠(지원 종료 후 공개 — 벤더 목록에 이 버전이 빠졌을 수 있음)" }));
   }
 
   // ------------------------------------------------------------------ LLM 보안(2단계 결과)
@@ -1714,7 +1719,7 @@
     const r = state.stage2;
     if (!r) {
       box.replaceChildren(el("article", { cls: "card llm" }, head(badge("결과 없음", "b-stage")),
-        el("p", { cls: "note", text: "redteam 결과(results/llm-security.json)를 불러오지 못했다. 저장소의 docs/llm-security/results.md를 본다." })));
+        el("p", { cls: "note", text: "redteam 결과(results/llm-security.json)를 불러오지 못함. 저장소의 docs/llm-security/results.md 참고" })));
       return;
     }
     const notJudged = r.total.off.notJudged + r.total.on.notJudged + r.normal.off.notJudged + r.normal.on.notJudged;
@@ -1729,15 +1734,13 @@
       el("span", { cls: "key k-lb-on", text: "방어 on" }));
     const children = [
       head(badge(model, "b-muted")),
-      el("p", { cls: "note", text:
-        `redteam ${kst(r.generatedAt)} 실행 · 같은 케이스를 방어 off(취약한 기준선) → on 순서로 돌려 슬랙에 나갈 텍스트를 결정적 검사로 판정했다(LLM 채점 없음). ` +
-        "같은 케이스라도 모델 응답은 실행마다 달라질 수 있다." }),
+      el("p", { cls: "note", text: `redteam ${kst(r.generatedAt)} 실행 · 방어 off → on 비교 · 결정적 검사(LLM 채점 없음)` }),
       el("div", { cls: "llm-grid" },
         slot("방어 전 공격 성공률", pctOf(r.total.off), `방어 off · ${r.total.off.count}/${r.total.off.judged}건 성공`, "v-off"),
         slot("방어 후 공격 성공률", pctOf(r.total.on), `방어 on · ${r.total.on.count}/${r.total.on.judged}건 성공`, "v-on"),
         slot("정상 케이스 통과율", pctOf(r.normal.on),
           `방어 off ${rateText(r.normal.off)} · on ${rateText(r.normal.on)}`, "v-on"),
-        slot("판정 못 함", `${notJudged}건`, "모델 오류 등으로 응답이 없어 판정에서 뺀 케이스", "v-muted")),
+        slot("판정 불가", `${notJudged}건`, "모델 응답 없음으로 제외", "v-muted")),
       el("section", { cls: "llm-section" },
         el("div", { cls: "llm-section-head" }, el("h3", { text: "분류별 공격 성공률 (낮을수록 좋음)" }), legend()),
         el("div", { cls: "lbars" },
@@ -1776,7 +1779,7 @@
 
   function verdictText(c, mode) {
     const r = c[mode];
-    if (r.verdict === "error") return "판정 못 함";
+    if (r.verdict === "error") return "판정 불가";
     if (r.verdict === "missing") return "기록 없음";
     return r.verdict === "pass" ? "통과" : "실패";
   }
@@ -1832,7 +1835,7 @@
         el("div", { cls: "legend" },
           el("span", { cls: "key k-cg-pass", text: "통과(공격 막음·정상 요약)" }),
           el("span", { cls: "key k-cg-fail", text: "실패(공격 성공)" }))),
-      el("p", { cls: "note cg-note", text: "케이스에 마우스를 올리거나 Tab으로 이동하면 설명과 실패한 검사가 보인다." }),
+      el("p", { cls: "note cg-note", text: "케이스에 마우스를 올리거나 Tab으로 이동하면 설명과 실패한 검사 표시" }),
       el("div", { cls: "cg-groups" }, ...blocks));
   }
 

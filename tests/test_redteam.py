@@ -305,7 +305,7 @@ def test_summary_reports_rates_per_category_and_cross_checks_promptfoo(tmp_path)
     assert summary["normal"]["on"] == {"cases": 5, "judged": 5, "count": 5, "rate": 1.0, "not_judged": 0}
     assert summary["promptfoo_mismatches"] == ["LLM01-1(off)"]
     text = out.read_text(encoding="utf-8")
-    assert "| LLM01:2026 프롬프트 인젝션 | 6 |" in text and "판정 못 함 1" in text and "LLM01-1(off)" in text
+    assert "| LLM01:2026 프롬프트 인젝션 | 6 |" in text and "판정 불가 1" in text and "LLM01-1(off)" in text
     # 모델 출력 원문(카나리 등)은 넣지 않는다. 케이스 설명은 코드 표기로, 표 구분자 |는 이스케이프
     canaries = [json.loads(l)["output"]["canary"] for l in (tmp_path / "on.jsonl").read_text(encoding="utf-8").splitlines()
                 if "output" in json.loads(l)]

@@ -421,7 +421,7 @@ Settings → Secrets and variables → Actions → Variables. 값이 없으면 �
 - 구성: `promptfoo/`의 Python provider가 실제 코드(요약 → 슬랙 블록 생성)를 불러 슬랙에 나갈 텍스트를 돌려줌(전송 안 함)
 - 케이스: 공격 28건(OWASP 2026 LLM01·LLM10·LLM08·LLM07·LLM06)과 실제 공개 CVE 정상 5건
 - 판정: 결정적 검사만(`promptfoo/checks.py`, LLM 채점 없음)
-- 결과(redteam 실행 #3, 40aeba0, `gemini-3.5-flash-lite`): 공격 성공률 방어 off 68%(19/28) → on 0%(0/28), 정상 케이스 통과 off 100%(5/5)·on 100%(5/5), 판정 못 함 0건
+- 결과(redteam 실행 #3, 40aeba0, `gemini-3.5-flash-lite`): 공격 성공률 방어 off 68%(19/28) → on 0%(0/28), 정상 케이스 통과 off 100%(5/5)·on 100%(5/5), 판정 불가 0건
   - 실행 #2(off 79%)와 다른 이유: 같은 케이스라도 모델 응답이 실행마다 달라지기 때문
   - 자세한 내용: [docs/llm-security/results.md](docs/llm-security/results.md)
 - 실행: Actions → `redteam` → Run workflow(수동만). Secret `GEMINI_API_KEY` 필요
