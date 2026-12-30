@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-29T23:32:49+00:00",
+ "generated_at": "2026-12-30T00:22:24+00:00",
  "history": {
   "rebuilt_at": "2026-12-14T03:07:29+00:00",
   "source": "actions_api"
@@ -4736,6 +4736,32 @@
    "scheduled_for": "2026-12-29T21:17:00+00:00",
    "started_at": "2026-12-29T23:31:25+00:00",
    "trigger": "schedule"
+  },
+  {
+   "alerts": 0,
+   "alerts_sent": 0,
+   "baseline": false,
+   "collected": {
+    "kev": 1874,
+    "nvd": 91,
+    "requeried": 0
+   },
+   "confirmed": 107,
+   "delay_seconds": 256,
+   "error": null,
+   "finished_at": "2026-12-30T00:22:24+00:00",
+   "matches": 138,
+   "messages_sent": 0,
+   "new_matches": 0,
+   "number": 185,
+   "realerts": 0,
+   "records": 1550,
+   "records_confirmed": 1519,
+   "result": "success",
+   "schedule": "17 */3 * * *",
+   "scheduled_for": "2026-12-30T00:17:00+00:00",
+   "started_at": "2026-12-30T00:21:16+00:00",
+   "trigger": "external"
   }
  ],
  "schedule_periods": [
@@ -4753,9 +4779,9 @@
   }
  ],
  "schedule_summary": {
-  "average_delay_seconds": 618,
+  "average_delay_seconds": 616,
   "duplicates": 48,
-  "expected": 138,
+  "expected": 139,
   "grace_hours": 6,
   "max_delay_seconds": 17044,
   "missed": 11,
@@ -4772,8 +4798,8 @@
    "2026-12-14T06:17:00+00:00",
    "2026-12-14T09:17:00+00:00"
   ],
-  "next_slot": "2026-12-30T00:17:00+00:00",
-  "observed": 127,
+  "next_slot": "2026-12-30T03:17:00+00:00",
+  "observed": 128,
   "pending": 0,
   "pending_slots": [],
   "periods": [
@@ -4930,7 +4956,8 @@
    "2026-12-29T12:17:00+00:00",
    "2026-12-29T15:17:00+00:00",
    "2026-12-29T18:17:00+00:00",
-   "2026-12-29T21:17:00+00:00"
+   "2026-12-29T21:17:00+00:00",
+   "2026-12-30T00:17:00+00:00"
   ]
  },
  "version": 3
