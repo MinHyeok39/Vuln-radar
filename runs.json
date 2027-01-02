@@ -1,36 +1,10 @@
 {
- "generated_at": "2027-01-02T03:22:19+00:00",
+ "generated_at": "2027-01-02T06:00:28+00:00",
  "history": {
   "rebuilt_at": "2026-12-14T03:07:29+00:00",
   "source": "actions_api"
  },
  "runs": [
-  {
-   "alerts": 0,
-   "alerts_sent": 0,
-   "baseline": false,
-   "collected": {
-    "kev": 1826,
-    "nvd": 67,
-    "requeried": 0
-   },
-   "confirmed": 104,
-   "delay_seconds": 234,
-   "error": null,
-   "finished_at": "2026-12-15T03:22:48+00:00",
-   "matches": 118,
-   "messages_sent": 0,
-   "new_matches": 0,
-   "number": 19,
-   "realerts": 0,
-   "records": 457,
-   "records_confirmed": 443,
-   "result": "success",
-   "schedule": "17 */3 * * *",
-   "scheduled_for": "2026-12-15T03:17:00+00:00",
-   "started_at": "2026-12-15T03:20:54+00:00",
-   "trigger": "external"
-  },
   {
    "alerts": 0,
    "alerts_sent": 0,
@@ -5204,6 +5178,32 @@
    "scheduled_for": "2027-01-02T03:17:00+00:00",
    "started_at": "2027-01-02T03:20:55+00:00",
    "trigger": "external"
+  },
+  {
+   "alerts": 0,
+   "alerts_sent": 0,
+   "baseline": false,
+   "collected": {
+    "kev": 1883,
+    "nvd": 39,
+    "requeried": 0
+   },
+   "confirmed": 106,
+   "delay_seconds": 9782,
+   "error": null,
+   "finished_at": "2027-01-02T06:00:28+00:00",
+   "matches": 137,
+   "messages_sent": 0,
+   "new_matches": 0,
+   "number": 219,
+   "realerts": 0,
+   "records": 1547,
+   "records_confirmed": 1516,
+   "result": "success",
+   "schedule": "17 */3 * * *",
+   "scheduled_for": "2027-01-02T03:17:00+00:00",
+   "started_at": "2027-01-02T06:00:02+00:00",
+   "trigger": "schedule"
   }
  ],
  "schedule_periods": [
@@ -5222,11 +5222,11 @@
  ],
  "schedule_summary": {
   "average_delay_seconds": 239,
-  "duplicates": 55,
+  "duplicates": 56,
   "expected": 164,
   "grace_hours": 6,
   "max_delay_seconds": 275,
-  "missed": 19,
+  "missed": 20,
   "missed_slots": [
    "2026-12-11T12:00:00+00:00",
    "2026-12-11T18:00:00+00:00",
@@ -5246,10 +5246,11 @@
    "2026-12-14T15:17:00+00:00",
    "2026-12-14T18:17:00+00:00",
    "2026-12-14T21:17:00+00:00",
-   "2026-12-15T00:17:00+00:00"
+   "2026-12-15T00:17:00+00:00",
+   "2026-12-15T03:17:00+00:00"
   ],
   "next_slot": "2027-01-02T06:17:00+00:00",
-  "observed": 145,
+  "observed": 144,
   "pending": 0,
   "pending_slots": [],
   "periods": [
